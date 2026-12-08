@@ -736,7 +736,7 @@
   }
   function route() {
     if (!A) return;
-    let raw = location.hash.slice(1) || 'weekly';
+    let raw = location.hash.slice(1) || 'sitesec';
     // the old regex tool was replaced by Smart filters; keep old links working
     if (raw.split('?')[0] === 'regex') { history.replaceState(null, '', '#filters'); raw = 'filters'; }
     const base = raw.split('?')[0];
