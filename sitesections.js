@@ -1190,19 +1190,19 @@
     const G = [
       ['overview', 'Overview', [
         lit('dash', 'Command Center', { seg: sc, t: '' }, plain && (t === '' || t === 'overview') || hasS)]],
-      ['discover', 'Discover', [
+      ['discover', 'Intelligence', [
         lit('search', 'Search Intelligence', { seg: sc, t: 'queries' }, plain && t === 'queries'),
-        lit('file', 'Page Intelligence', { seg: sc, t: 'pages' }, plain && (t === 'pages' || t === 'page' || t === 'opps'), kid('Landing Page Explorer', { seg: sc, t: 'pages' }, plain && (t === 'pages' || t === 'page')) + kid('Content Opportunities', { seg: sc, t: 'opps' }, plain && t === 'opps')),
+        lit('file', 'Page Intelligence', { seg: sc, t: 'pages' }, plain && (t === 'pages' || t === 'page')),
         lit('help', 'Questions & FAQs', { seg: sc, t: 'questions' }, plain && t === 'questions'),
-        lit('bars', 'Keyword Rankings', { seg: sc, t: 'rankings' }, plain && t === 'rankings')]],
-      ['ai', 'AI Visibility', [lit('spark', 'AEO & GEO Intelligence', { seg: 'genai' }, seg === 'genai')]],
-      ['conv', 'Conversion', [
+        lit('bars', 'Keyword Rankings', { seg: sc, t: 'rankings' }, plain && t === 'rankings'),
+        lit('spark', 'AEO & GEO', { seg: 'genai' }, seg === 'genai')]],
+      ['conv', 'Business', [
         lit('users', 'Lead Intelligence', { seg: sc === 'b2b' ? 'leadsb2b' : 'leads' }, isLead, kid('B2E leads', { seg: 'leads' }, seg === 'leads') + kid('B2B leads', { seg: 'leadsb2b' }, seg === 'leadsb2b')),
-        lit('filter', 'Conversion Intelligence', { seg: sc, t: 'demo' }, isConv, kid('Demo Performance', { seg: sc, t: 'demo' }, t === 'demo' && seg === sc) + kid('Job board funnel', { seg: 'jobfunnel' }, seg === 'jobfunnel'))]],
-      ['comp', 'Competitive', [
-        lit('target', 'Competitor Intelligence', soon('Competitor Intelligence'), sn('Competitor Intelligence')),
-        lit('shield', 'Technical SEO', soon('Technical SEO'), sn('Technical SEO'))]],
-      ['exec', 'Execution', [
+        lit('filter', 'Conversion Intelligence', { seg: sc, t: 'demo' }, isConv, kid('Demo Performance', { seg: sc, t: 'demo' }, t === 'demo' && seg === sc) + kid('Job board funnel', { seg: 'jobfunnel' }, seg === 'jobfunnel')),
+        lit('target', 'Competitor Intelligence', soon('Competitor Intelligence'), sn('Competitor Intelligence'))]],
+      ['exec', 'Optimization', [
+        lit('shield', 'Technical SEO', soon('Technical SEO'), sn('Technical SEO')),
+        lit('file', 'Content Intelligence', { seg: sc, t: 'opps' }, plain && t === 'opps'),
         lit('list', 'Action Center', { seg: sc, t: 'priority' }, plain && t === 'priority'),
         lit('flask', 'Experiments', soon('SEO Experiments'), sn('SEO Experiments')),
         lit('bell', 'Alerts', soon('Alerts'), sn('Alerts')),

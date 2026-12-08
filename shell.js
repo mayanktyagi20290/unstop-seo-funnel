@@ -164,17 +164,17 @@
     document.head.appendChild(st);
   }
   const HQ = () => { const h = location.hash.replace(/^#/, ''), i = h.indexOf('?'); return { base: i >= 0 ? h.slice(0, i) : h, P: new URLSearchParams(i >= 0 ? h.slice(i + 1) : '') }; };
-  const T = { queries: ['Discover', 'Search Intelligence'], pages: ['Discover', 'Page Intelligence'], page: ['Discover', 'Page Intelligence'], questions: ['Discover', 'Questions & FAQs'], rankings: ['Discover', 'Keyword Rankings'], opps: ['Discover', 'Content Opportunities'], priority: ['Execution', 'Action Center'], demo: ['Conversion', 'Conversion Intelligence'], '': ['Overview', 'Command Center'], overview: ['Overview', 'Command Center'] };
-  const SEGT = { genai: ['AI Visibility', 'AEO & GEO Intelligence'], leads: ['Conversion', 'Lead Intelligence (B2E)'], leadsb2b: ['Conversion', 'Lead Intelligence (B2B)'], jobfunnel: ['Conversion', 'Job board funnel'], trends: ['Execution', 'Reports: weekly and monthly'], deep: ['Execution', 'Reports: deep dive'] };
+  const T = { queries: ['Intelligence', 'Search Intelligence'], pages: ['Intelligence', 'Page Intelligence'], page: ['Intelligence', 'Page Intelligence'], questions: ['Intelligence', 'Questions & FAQs'], rankings: ['Intelligence', 'Keyword Rankings'], opps: ['Intelligence', 'Content Opportunities'], priority: ['Execution', 'Action Center'], demo: ['Business', 'Conversion Intelligence'], '': ['Overview', 'Command Center'], overview: ['Overview', 'Command Center'] };
+  const SEGT = { genai: ['Intelligence', 'AEO & GEO Intelligence'], leads: ['Business', 'Lead Intelligence (B2E)'], leadsb2b: ['Business', 'Lead Intelligence (B2B)'], jobfunnel: ['Business', 'Job board funnel'], trends: ['Execution', 'Reports: weekly and monthly'], deep: ['Execution', 'Reports: deep dive'] };
   function where() {
     const { base, P } = HQ(), seg = P.get('seg') || 'all', t = P.get('t') || '', m = P.get('m') || '', sc = P.get('sc') || 'all';
     const scTxt = sc === 'b2b' ? 'B2B' : sc === 'b2e' ? 'B2E' : 'Overall Employers';
     if (base === 'sitesec') {
       if (SEGT[seg]) return { g: SEGT[seg][0], title: SEGT[seg][1], sub: scTxt };
       if (seg === 'settings') return { g: 'Settings', title: t === 'config' ? 'Configuration' : 'Integrations', sub: 'Data sources and classification' };
-      if (seg === 'soon') { const g = /Competitor|Technical/.test(m) ? 'Competitive' : 'Execution'; return { g, title: m || 'Module', sub: 'Planned module' }; }
+      if (seg === 'soon') { const g = /Competitor|Technical/.test(m) ? 'Optimization' : 'Optimization'; return { g, title: m || 'Module', sub: 'Planned module' }; }
       if (P.get('s')) return { g: 'Overview', mid: ['Command Center', '#sitesec?' + 'seg=' + seg + '&sc=' + sc], title: decodeURIComponent(P.get('s')), sub: scTxt + ' · section' };
-      if (t === 'page' && P.get('u')) return { g: 'Discover', mid: ['Page Intelligence', '#sitesec?seg=' + seg + '&sc=' + sc + '&t=pages'], title: decodeURIComponent(P.get('u')), sub: scTxt + ' · page profile' };
+      if (t === 'page' && P.get('u')) return { g: 'Intelligence', mid: ['Page Intelligence', '#sitesec?seg=' + seg + '&sc=' + sc + '&t=pages'], title: decodeURIComponent(P.get('u')), sub: scTxt + ' · page profile' };
       const x = T[t] || T['']; return { g: x[0], title: x[1], sub: scTxt };
     }
     const hd = document.querySelector('#view h1,#view .v-head h1'); const nm = base ? base.charAt(0).toUpperCase() + base.slice(1) : 'Home';
