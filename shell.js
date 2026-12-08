@@ -89,6 +89,22 @@
   document.addEventListener('click', e => { const a = e.target.closest('a.top-ask'); if (a && openDr()) e.preventDefault(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && dr && !dr.hidden) closeDr(); });
   window.addEventListener('hashchange', () => { if (dr && !dr.hidden) dr.querySelector('.dr-c').textContent = ctxLine(); });
-  function init() { css(); brand(); ensureToggle(); topBtn(); }
+
+  // ── top bar: Device / Country quick filters (live Search Console only) and notifications ──
+  function filt() {
+    const a = document.querySelector('.top-actions'), F = window.UN_FILTER; if (!a || !F) return;
+    let w = $('shell-f'); const live = F.live();
+    if (!w) { w = document.createElement('span'); w.id = 'shell-f'; w.style.cssText = 'display:inline-flex;gap:6px;align-items:center'; w.innerHTML = '<select id="sf-dev" aria-label="Device"><option value="">All devices</option><option value="DESKTOP">Desktop</option><option value="MOBILE">Mobile</option><option value="TABLET">Tablet</option></select><select id="sf-cty" aria-label="Country"><option value="">All countries</option><option value="ind">India</option><option value="usa">United States</option><option value="gbr">United Kingdom</option><option value="are">UAE</option><option value="sgp">Singapore</option><option value="aus">Australia</option><option value="can">Canada</option></select>'; a.insertBefore(w, a.firstChild);
+      w.onchange = async () => { const d = $('sf-dev').value, c = $('sf-cty').value; w.style.opacity = .5; try { await F.set(d, c); } finally { w.style.opacity = 1; } }; }
+    w.hidden = !live; if (live) { const g = F.get(); if ($('sf-dev').value !== g.device) $('sf-dev').value = g.device; if ($('sf-cty').value !== g.country) $('sf-cty').value = g.country; }
+  }
+  function bell() {
+    const a = document.querySelector('.top-actions'); if (!a) return; let b = $('shell-bell');
+    const N = window.CW_NOTES || []; if (!b) { b = document.createElement('button'); b.id = 'shell-bell'; b.type = 'button'; b.className = 'btn-quiet'; b.setAttribute('aria-label', 'Notifications'); b.style.position = 'relative'; b.onclick = () => { const p = $('shell-np'); if (p) p.hidden = !p.hidden; }; a.insertBefore(b, a.firstChild);
+      const p = document.createElement('div'); p.id = 'shell-np'; p.hidden = true; p.style.cssText = 'position:fixed;top:56px;right:24px;width:340px;max-height:60vh;overflow:auto;z-index:950;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.4);font-size:12.5px'; document.body.appendChild(p); document.addEventListener('click', e => { if (!e.target.closest('#shell-np,#shell-bell')) p.hidden = true; }); }
+    b.innerHTML = 'Alerts' + (N.length ? ` <b style="background:#ef4444;color:#fff;border-radius:9px;padding:0 6px;font-size:11px">${N.length}</b>` : '');
+    $('shell-np').innerHTML = '<b>Notifications</b>' + (N.length ? '<ul style="list-style:none;margin:6px 0 0;padding:0">' + N.map(n => `<li style="padding:6px 0;border-top:1px solid var(--line)"><a href="${esc(n.h)}">${esc(n.t)}</a><small style="display:block;color:var(--muted)">${esc(n.s || '')}</small></li>`).join('') + '</ul>' : '<p style="color:var(--muted)">Nothing needs attention in the loaded data.</p>') + '<small style="color:var(--muted)">Computed from loaded data. No email or Slack alerts are connected.</small>';
+  }
+  function init() { filt(); bell(); css(); brand(); ensureToggle(); topBtn(); }
   setInterval(init, 1000); init();
 })();

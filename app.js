@@ -279,6 +279,7 @@
       const body = { startDate: start, endDate: end, dimensions: dims, type: FILTER.type, rowLimit: Math.min(25000, max - startRow), startRow };
       const filters = [];
       if (FILTER.device && !dims.includes('device')) filters.push({ dimension: 'device', operator: 'equals', expression: FILTER.device });
+      if (FILTER.country && !dims.includes('country')) filters.push({ dimension: 'country', operator: 'equals', expression: FILTER.country });
       if (FILTER.page) filters.push({ dimension: 'page', operator: 'includingRegex', expression: FILTER.page });
       if (FILTER.page && FILTER.pageEx) filters.push({ dimension: 'page', operator: 'excludingRegex', expression: FILTER.pageEx });
       if (filters.length) body.dimensionFilterGroups = [{ groupType: 'and', filters }];
@@ -355,10 +356,15 @@
       return LOAD !== before && err.hidden ? null : (err.textContent || 'Could not load that period.');
     }
   };
+  // top-bar quick filters: re-run the same property and dates for one device / country
+  window.UN_FILTER = {
+    live: () => !!(D && D.source === 'api' && LAST), get: () => ({ device: (LAST && LAST.device) || '', country: (LAST && LAST.country) || '' }),
+    async set(device, country) { if (!(D && D.source === 'api' && LAST)) return false; const err = { textContent: '', hidden: true }; await analyseProperty({ ...LAST, device, country }, { error: err, go: { disabled: false } }); return err.hidden; }
+  };
   async function analyseProperty(o, ui) {
     if (o.end && o.end > LATEST && LATEST_KNOWN) o = { ...o, end: LATEST };
     const { site, start, end, compare } = o;
-    FILTER = { type: o.type, device: o.device };
+    FILTER = { type: o.type, device: o.device, country: o.country || '' };
     // Optional scope: a folder ("/blog/") or one page, sent to Google as a page filter.
     const sc = scopeOf(o.scopeInput, site, o.exact);
     if (sc.error) { ui.error.textContent = sc.error; ui.error.hidden = false; return; }
@@ -644,6 +650,7 @@
   async function apiDaily(dims, start, end, pageUrl) {
     const filters = [];
     if (FILTER.device) filters.push({ dimension: 'device', operator: 'equals', expression: FILTER.device });
+    if (FILTER.country) filters.push({ dimension: 'country', operator: 'equals', expression: FILTER.country });
     if (pageUrl) filters.push({ dimension: 'page', operator: 'equals', expression: pageUrl });
     else if (FILTER.page) { filters.push({ dimension: 'page', operator: 'includingRegex', expression: FILTER.page }); if (FILTER.pageEx) filters.push({ dimension: 'page', operator: 'excludingRegex', expression: FILTER.pageEx }); }
     const body = { startDate: start, endDate: end, dimensions: dims, type: FILTER.type || 'web', rowLimit: dims[0] === 'query' ? 500 : 1000 };
@@ -676,6 +683,7 @@
           if (FILTER.page) filters.push({ dimension: 'page', operator: 'includingRegex', expression: FILTER.page });
       if (FILTER.page && FILTER.pageEx) filters.push({ dimension: 'page', operator: 'excludingRegex', expression: FILTER.pageEx });
           if (FILTER.device && !['discover', 'googleNews'].includes(b.type) && !(b.dimensions || []).includes('device')) filters.push({ dimension: 'device', operator: 'equals', expression: FILTER.device });
+          if (FILTER.country && !['discover', 'googleNews'].includes(b.type) && !(b.dimensions || []).includes('country')) filters.push({ dimension: 'country', operator: 'equals', expression: FILTER.country });
           if (filters.length) b.dimensionFilterGroups = [{ groupType: 'and', filters }];
           return api(`sites/${encodeURIComponent(D.siteUrl)}/searchAnalytics/query`, b);
         },
