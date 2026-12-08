@@ -567,7 +567,7 @@
   // ════════════════════════════ GA4 ════════════════════════════
   let gaToken = null, gaExp = 0, gaClient = null;
   function sessTok() { try { const v = JSON.parse(sessionStorage.getItem('un:ga-tok')); if (v && v.t && v.exp > Date.now() + 30000) return v; } catch (e) { } return null; }
-  function token() { if (gaToken && gaExp > Date.now() + 30000) return gaToken; const s = sessTok(); if (s) { gaToken = s.t; gaExp = s.exp; return gaToken; } return null; }
+  function token() { if (gaToken && gaExp > Date.now() + 30000) return gaToken; const s = sessTok(); if (s) { gaToken = s.t; gaExp = s.exp; return gaToken; } try { const v = JSON.parse(sessionStorage.getItem('un:tok')); if (v && v.t && v.exp > Date.now() + 30000) { gaToken = v.t; gaExp = v.exp; return gaToken; } } catch (e) { } return null; }
   function signIn() {
     return new Promise((res, rej) => {
       const cid = window.CW_CONFIG && window.CW_CONFIG.googleClientId;
