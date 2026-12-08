@@ -945,8 +945,14 @@
     'Alerts': 'Data-driven alerts when clicks, rankings, demo clicks or leads move beyond a threshold. Needs the daily snapshot store, the next data layer to build.',
     'SEO Experiments': 'Log an SEO change on a page, set a before/after window and measure whether clicks, demo clicks and qualified leads moved. Needs the daily snapshot store, which is the next data layer to build.'
   };
-  function soonView(P) {
+  function soonView(P, A, D) {
     const m = P.get('m') || 'This module';
+    if (m === 'Notifications') { const N = window.CW_NOTES || []; return { html: `<div class="panel"><div class="panel-h"><h2>Notifications</h2></div><div class="panel-b">${N.length ? `<div class="tw"><table class="un-mini"><thead><tr><th>Finding</th><th>Evidence</th><th></th></tr></thead><tbody>${N.map(n => `<tr><td><b>${esc(n.t)}</b></td><td>${esc(n.s || '')}</td><td><a href="${n.h}">Open</a></td></tr>`).join('')}</tbody></table></div>` : '<p>No open alerts in the loaded data.</p>'}<p class="hint">Alerts are computed from the loaded Search Console and GA4 data (pages losing 20%+ of their clicks, pages with traffic but no demo clicks, GA4 errors). They update when data refreshes or filters change.</p></div></div>`, mount() { } }; }
+    if (m === 'SEO Impact Tracker') { let M = null; try { M = model(A, D, 'all', ''); } catch (e) { }
+      const R = []; try { for (let k = 0; k < localStorage.length; k++) { const key = localStorage.key(k); if (key.startsWith('un:act:') && localStorage.getItem(key) === 'done') { const [sec, act] = key.slice(7).split('|'); R.push({ sec, act, d: 0 }); } } for (let k = 0; k < localStorage.length; k++) { const key = localStorage.key(k); if (key.startsWith('un:bf:')) { try { const v = JSON.parse(localStorage.getItem(key)); if (v.done) { const q = key.slice(6), mm = /^s:(.*)\|(.*)$/.exec(q); const hit = mm && R.find(x => x.sec === mm[1] && x.act === mm[2]); if (hit) hit.d = v.done; else if (!mm) R.push({ sec: q.replace(/^[pc]:/, ''), act: /^p:/.test(q) ? 'Recover lost page traffic' : 'Fix conversion', d: v.done }); } } catch (e) { } } } } catch (e) { }
+      const clk = sec => M ? M.pages.filter(p => p.sec === sec).reduce((a, p) => a + p.clicks, 0) : null, pv = sec => M && M.hasPrevPages ? M.prevPages.filter(p => p.sec === sec).reduce((a, p) => a + p.clicks, 0) : null;
+      const fd = t => t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'before tracking';
+      return { html: `<div class="panel"><div class="panel-h"><h2>SEO Impact Tracker</h2></div><div class="panel-b">${R.length ? `<div class="tw"><table class="un-mini"><thead><tr><th>Completed action</th><th>Section / page</th><th>Completed</th><th class="r">Clicks (previous period)</th><th class="r">Clicks (selected period)</th></tr></thead><tbody>${R.map(x => { const c = clk(x.sec), p = pv(x.sec); return `<tr><td><b>${esc(x.act)}</b></td><td>${esc(x.sec)}</td><td>${fd(x.d)}</td><td class="r">${p == null ? '-' : fmtN(p)}</td><td class="r">${c == null ? '-' : fmtN(c)}</td></tr>`; }).join('')}</tbody></table></div>` : '<p>No completed actions recorded yet. Mark an action complete in the Daily Growth Brief or Action Center and it appears here.</p>'}<p class="hint">Search changes next to a completed action are correlation, not proof. Before and after comparison by completion date needs live daily Search Console data; this table compares the selected period with the previous one. Completion records are stored in this browser only.</p></div></div>`, mount() { } }; }
     return { html: `<div class="panel"><div class="panel-h"><h2>${esc(m)}</h2></div><div class="panel-b"><p>${esc(MOD[m] || 'Planned module.')}</p><p class="hint">Not built yet. Nothing is shown here instead of invented data. Modules that already work: Growth Command Center (Sections), Search, Page, Question, Keyword, AEO, Conversion and Lead, Content, Action Center, Reports.</p></div></div>`, mount() { } };
   }
   function settingsView(A, D) {
@@ -1056,7 +1062,7 @@
     const dq = [['Search Console', liveB ? (ageD != null && ageD > 3 ? 'w' : 'ok') : 'w', liveB ? (ageD != null && ageD > 3 ? `Stale: data through ${SRCb.end} (${ageD} days ago)` : `Live, through ${SRCb.end}`) : 'Sample / file data, not live'],
       ['GA4', DEMO_STATE ? 'w' : (gh ? 'ok' : 'w'), DEMO_STATE ? DEMO_STATE : (gh ? 'Connected' : 'No data for this scope')],
       ['Lead sheet', LI && LI.ok ? ((Date.now() - new Date(LI.upd + 'T00:00:00Z')) / 864e5 > 30 ? 'w' : 'ok') : 'w', LI && LI.ok ? 'Snapshot updated ' + LI.upd + ', through ' + LI.thr : 'Not loaded'],
-      ['CRM (qualified, pipeline, revenue)', 'n', 'Not connected'], ['AI visibility', 'n', 'Site-level snapshot only (Gen AI report); no daily or per-page tracking'], ['Technical SEO, competitors', 'n', 'Not connected, so no findings are shown']];
+      ['CRM (qualified, pipeline, revenue)', 'n', 'Not connected'], ['AI visibility', 'n', 'Site-level snapshot only (Gen AI report); no daily or per-page tracking']];
     const bfFresh = dq.some(x => x[1] === 'w') ? (liveB ? 'Partly stale or missing' : 'Sample data') : 'Fresh';
     window.__bfBuild = () => {
       const open = bfOpen(), opps = open.filter(i => i.kind === 'opp'), iss = open.filter(i => i.kind === 'issue'), nba = open[0], rest = open.slice(1, 7), segNow = curSc();
@@ -1093,8 +1099,7 @@ ${rest.length ? `<h4 class="bf-t">Recommended focus</h4><div class="bf-list">${r
       ['Pages losing visibility', crit[0] ? `${nm(crit[0])} lost ${fmtN(-crit[0].chg)} clicks` : 'No page lost 20%+ of 50+ clicks.', crit[0] ? `${fmtN(crit[0].prevClicks)} to ${fmtN(crit[0].clicks)} vs previous period` : (pt ? '' : 'Needs a previous period'), crit[0] ? href({ seg, t: 'page', u: nPath(crit[0].p) }) : href({ seg, t: 'pages' }), '#DC4C4C'],
       ['Commercial queries gaining traction', gain5 ? esc(gain5.q) : 'No gaining buying-intent query in loaded data.', gain5 ? `+${fmtN(gain5.chg)} clicks, position ${gain5.pos.toFixed(1)}` : '', href({ seg, t: 'queries' }), '#169B62'],
       ['Traffic without leads', convRisk[0] ? esc(convRisk[0].p.replace('/employers', '') || '/employers') : (gh ? 'No page flagged.' : 'Needs GA4 demo data.'), convRisk[0] ? convRisk[0].t : '', convRisk[0] ? href({ seg, t: 'page', u: nPath(convRisk[0].p), pt: 'conv' }) : href({ seg, t: 'demo' }), '#E8A317'],
-      ['New AI search opportunities', 'Site-level AEO / GEO data lives in the Gen AI report.', 'Per-page citations: not connected', href({ seg: 'genai' }), '#4787C7'],
-      ['Critical technical issues', 'Not connected', 'Needs a crawl / URL Inspection source', href({ seg: 'soon', m: 'tech' }), '#8A8FA3']];
+      ['New AI search opportunities', 'Site-level AEO / GEO data lives in the Gen AI report.', 'Per-page citations: not connected', href({ seg: 'genai' }), '#4787C7']];
     const feed = `<div class="gos-feed"><h3>Intelligence feed</h3>${feedI.map(([t, a, e, h, c]) => `<a class="gos-i" href="${h}" style="--c:${c}"><small>${t}</small><b>${a}</b>${e ? `<span>${e}</span>` : ''}<i>Evidence</i></a>`).join('')}</div>`;
     const secTop = [...secM.values()].sort((a, c) => c.clicks - a.clicks).slice(0, 8), secBars = secTop.length ? barsHtml(secTop.map(x => x.clicks), secTop.map(x => [String(x.sec || '-').slice(0, 11), '']), '#7057D9', fmtN) : '';
     const wk = h => /ss-note|class="empty|empty/.test(h) && secBars ? h.replace(/^/, '') + '<p class="hint" style="margin:10px 0 4px">Clicks by section, selected period (loaded data)</p>' + secBars : h;
@@ -1113,8 +1118,8 @@ ${rest.length ? `<h4 class="bf-t">Recommended focus</h4><div class="bf-list">${r
   }
 
   // ── Page Intelligence profile ──
-  const PP_TABS = [['overview', 'Overview'], ['queries', 'Queries'], ['questions', 'Questions'], ['traffic', 'Traffic'], ['conv', 'Conversions'], ['aeo', 'AEO'], ['content', 'Content'], ['tech', 'Technical'], ['actions', 'Actions']];
-  const PP_OLD = { funnel: 'conv', leads: 'conv', trend: 'traffic', intent: 'content', rankings: 'content', recs: 'actions', exp: 'actions', comp: 'tech', hist: 'actions', more: 'actions' };
+  const PP_TABS = [['overview', 'Overview'], ['queries', 'Queries'], ['questions', 'Questions'], ['traffic', 'Traffic'], ['conv', 'Conversions'], ['aeo', 'AEO'], ['content', 'Content'], ['actions', 'Actions']];
+  const PP_OLD = { funnel: 'conv', leads: 'conv', trend: 'traffic', intent: 'content', rankings: 'content', recs: 'actions', exp: 'actions', comp: 'actions', tech: 'actions', hist: 'actions', more: 'actions' };
   const PP_SOON = { aeo: ['AEO & GEO', 'Per-page AI-search citations and mentions. The Gen AI / AEO report has site-level data; per-page data needs a citation source (for example a Semrush or Profound export).'], tech: ['Technical SEO', 'Indexing, canonicals, schema, speed and crawl status for this URL. Needs a crawl / URL Inspection source that is not connected to this dashboard.'], comp: ['Competitors', 'Which competitors rank for this page\'s queries and how their pages compare. Needs a rank / competitor data source (for example Semrush).'], exp: ['Experiments', 'Title, meta and content tests with before/after results for this URL. The experiment log is not built yet, so nothing is shown instead of made-up results.'], hist: ['Change history', 'Edits made to this page (title, meta, content, links) lined up against traffic. Needs a change log or CMS feed that is not connected yet.'] };
   function pageProfile(A, D, seg, P) {
     const u = P.get('u') || '', pt = PP_OLD[P.get('pt')] || P.get('pt') || 'overview', M = model(A, D, 'all', '');
@@ -1163,7 +1168,7 @@ ${rest.length ? `<h4 class="bf-t">Recommended focus</h4><div class="bf-list">${r
         h = R.length ? `<div class="tw"><table class="un-mini"><thead><tr><th>Action</th><th>Evidence</th><th>What to do</th></tr></thead><tbody>${R.map(r => `<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('')}</tbody></table></div>` : empty('No rule-based recommendations for this page in the loaded data.');
       } else { const so = PP_SOON[k] || ['This tab', 'Not available.']; h = `<div class="panel"><div class="panel-b"><h3>${esc(so[0])}: not connected</h3><p>${esc(so[1])}</p></div></div>`; }
       return h; };
-      const GR = { overview: ['overview'], queries: ['queries'], questions: ['questions'], traffic: ['trend'], conv: ['funnel', 'leads'], aeo: ['aeo'], content: ['intent', 'rankings'], tech: ['tech', 'comp'], actions: ['recs', 'exp'] }, KT = { funnel: 'Demo funnel', leads: 'Lead quality', intent: 'Search intent', rankings: 'Keyword ranking opportunities', tech: 'Technical SEO', comp: 'Competitor gaps', recs: 'Recommendations', exp: 'Experiments' };
+      const GR = { overview: ['overview'], queries: ['queries'], questions: ['questions'], traffic: ['trend'], conv: ['funnel', 'leads'], aeo: ['aeo'], content: ['intent', 'rankings'], tech: ['tech', 'comp'], actions: ['recs'] }, KT = { funnel: 'Demo funnel', leads: 'Lead quality', intent: 'Search intent', rankings: 'Keyword ranking opportunities', tech: 'Technical SEO', comp: 'Competitor gaps', recs: 'Recommendations', exp: 'Experiments' };
       const ks = GR[pt] || [pt]; box.innerHTML = '<p>Loading page data...</p>'; let out = '';
       for (const k of ks) out += (ks.length > 1 ? `<h3 style="margin:14px 0 6px">${esc(KT[k] || k)}</h3>` : '') + await one(k);
       box.innerHTML = out;
@@ -1247,6 +1252,7 @@ ${rest.length ? `<h4 class="bf-t">Recommended focus</h4><div class="bf-list">${r
     const sn = m => seg === 'soon' && P.get('m') === m;
     const convOn = t === 'demo' && seg === sc || ['leads', 'leadsb2b', 'jobfunnel'].includes(seg);
     const grp2 = (n, inner) => `<div class="ss-h"><span class="ss-t">${n}</span></div>` + inner;
+    const av = new URLSearchParams((location.hash.split('?')[1] || '')).get('av') || '';
     const plain = seg === sc && !hasS, tcfg = seg === 'settings' && t === 'config';
     const IL = { dash: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>', search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>', file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/>', help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/>', bars: '<path d="M3 3v18h18M18 17V9M13 17V5M8 17v-3"/>', spark: '<path d="M9.9 15.5A2 2 0 0 0 8.5 14.1l-6.1-1.6a.5.5 0 0 1 0-1L8.5 9.9A2 2 0 0 0 9.9 8.5l1.6-6.1a.5.5 0 0 1 1 0l1.6 6.1a2 2 0 0 0 1.4 1.4l6.1 1.6a.5.5 0 0 1 0 1l-6.1 1.6a2 2 0 0 0-1.4 1.4l-1.6 6.1a.5.5 0 0 1-1 0z"/>', users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>', filter: '<path d="M22 3H2l8 9.46V19l4 2v-8.54z"/>', target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>', shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>', list: '<path d="m3 17 2 2 4-4M3 7l2 2 4-4M13 6h8M13 12h8M13 18h8"/>', flask: '<path d="M10 2v7.5a2 2 0 0 1-.2.9L4.7 20.5a1 1 0 0 0 .9 1.5h12.8a1 1 0 0 0 .9-1.5l-5.1-10.1a2 2 0 0 1-.2-.9V2M8.5 2h7M7 16h10"/>', bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/>', cal: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M17 14h-6M13 18H7"/>', plug: '<path d="M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>', sliders: '<path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/>' };
     const lic = k => `<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IL[k]}</svg>`;
@@ -1254,23 +1260,21 @@ ${rest.length ? `<h4 class="bf-t">Recommended focus</h4><div class="bf-list">${r
     const isLead = seg === 'leads' || seg === 'leadsb2b', isConv = (t === 'demo' && seg === sc) || seg === 'jobfunnel';
     const G = [
       ['overview', 'Overview', [
-        lit('dash', 'Command Center', { seg: sc, t: '' }, plain && (t === '' || t === 'overview') || hasS)]],
-      ['discover', 'Intelligence', [
-        lit('search', 'Search Intelligence', { seg: sc, t: 'queries' }, plain && t === 'queries'),
+        lit('dash', 'Daily Growth Brief', { seg: sc, t: '' }, plain && (t === '' || t === 'overview') || hasS),
+        lit('bell', 'Notifications', soon('Notifications'), sn('Notifications'))]],
+      ['discover', 'Search', [
+        lit('search', 'Search Performance', { seg: sc, t: 'queries' }, plain && t === 'queries'),
+        lit('bars', 'Keyword Opportunities', { seg: sc, t: 'rankings' }, plain && (t === 'rankings' || t === 'opps'), kid('Rankings', { seg: sc, t: 'rankings' }, plain && t === 'rankings') + kid('SEO opportunities', { seg: sc, t: 'opps' }, plain && t === 'opps')),
         lit('file', 'Page Intelligence', { seg: sc, t: 'pages' }, plain && (t === 'pages' || t === 'page')),
-        lit('help', 'Questions & FAQs', { seg: sc, t: 'questions' }, plain && t === 'questions'),
-        lit('bars', 'Keyword Rankings', { seg: sc, t: 'rankings' }, plain && t === 'rankings'),
+        lit('help', 'Intent & Questions', { seg: sc, t: 'questions' }, plain && t === 'questions'),
         lit('spark', 'AEO & GEO', { seg: 'genai' }, seg === 'genai')]],
-      ['conv', 'Business', [
-        lit('users', 'Lead Intelligence', { seg: sc === 'b2b' ? 'leadsb2b' : 'leads' }, isLead, kid('B2E leads', { seg: 'leads' }, seg === 'leads') + kid('B2B leads', { seg: 'leadsb2b' }, seg === 'leadsb2b')),
-        lit('filter', 'Conversion Intelligence', { seg: sc, t: 'demo' }, isConv, kid('Demo Performance', { seg: sc, t: 'demo' }, t === 'demo' && seg === sc) + kid('Job board funnel', { seg: 'jobfunnel' }, seg === 'jobfunnel')),
-        lit('target', 'Competitor Intelligence', soon('Competitor Intelligence'), sn('Competitor Intelligence'))]],
-      ['exec', 'Optimization', [
-        lit('shield', 'Technical SEO', soon('Technical SEO'), sn('Technical SEO')),
-        lit('file', 'Content Intelligence', { seg: sc, t: 'opps' }, plain && t === 'opps'),
-        lit('list', 'Action Center', { seg: sc, t: 'priority' }, plain && t === 'priority'),
-        lit('flask', 'Experiments', soon('SEO Experiments'), sn('SEO Experiments')),
-        lit('bell', 'Alerts', soon('Alerts'), sn('Alerts')),
+      ['conv', 'Conversion', [
+        lit('filter', 'Organic Conversion', { seg: sc, t: 'demo' }, isConv, kid('Demo Performance', { seg: sc, t: 'demo' }, t === 'demo' && seg === sc) + kid('Job board funnel', { seg: 'jobfunnel' }, seg === 'jobfunnel')),
+        lit('users', 'Lead Intelligence', { seg: sc === 'b2b' ? 'leadsb2b' : 'leads' }, isLead, kid('B2E leads', { seg: 'leads' }, seg === 'leads') + kid('B2B leads', { seg: 'leadsb2b' }, seg === 'leadsb2b'))]],
+      ['exec', 'Growth', [
+        lit('target', 'Growth Decisions', { seg: sc, t: 'priority' }, plain && t === 'priority' && av !== 'board'),
+        lit('list', 'Action Center', { seg: sc, t: 'priority', av: 'board' }, plain && t === 'priority' && av === 'board'),
+        lit('flask', 'SEO Impact Tracker', soon('SEO Impact Tracker'), sn('SEO Impact Tracker')),
         lit('cal', 'Reports', { seg: 'trends' }, seg === 'trends' || seg === 'deep', kid('Weekly / Monthly', { seg: 'trends' }, seg === 'trends') + kid('Deep Dive', { seg: 'deep' }, seg === 'deep'))]],
       ['set', 'Settings', [
         lit('plug', 'Integrations', { seg: 'settings' }, seg === 'settings' && !tcfg),
@@ -1298,7 +1302,7 @@ ${rest.length ? `<h4 class="bf-t">Recommended focus</h4><div class="bf-list">${r
     const intro = bsw();
     if (seg !== 'trends' && seg !== 'genai' && seg !== 'leads' && seg !== 'leadsb2b' && seg !== 'jobfunnel' && seg !== 'soon' && seg !== 'settings' && L0 && L0.status === 'loading') return { html: intro + tabs + empty('Loading employer queries and the previous period from Search Console (up to 100k rows, can take a minute)...'), mount() { } };
     const warn = L0 && L0.status === 'error' ? empty('Could not load employer queries from Search Console (' + L0.err + '). Showing only what the main report already loaded.') : '';
-    if (seg === 'soon') { const r = soonView(P); return { html: intro + r.html, mount: r.mount }; }
+    if (seg === 'soon') { const r = soonView(P, A, D); return { html: intro + r.html, mount: r.mount }; }
     if (seg === 'settings') { const r = settingsView(A, D); return { html: intro + r.html, mount: r.mount }; }
     if (seg === 'jobfunnel') { const r = jobFunnel(A, D); return { html: intro + tabs + r.html, mount: r.mount }; }
     if (seg === 'leadsb2b') { const r = leadsView(A, D, 'b2b'); return { html: intro + tabs + r.html, mount: r.mount }; }
