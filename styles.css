@@ -1598,3 +1598,23 @@ body{background-image:radial-gradient(900px 420px at 85% -80px,rgba(124,92,255,.
 @media(max-width:1100px){.pw{grid-template-columns:1fr}.pb{position:static}}
 :root[data-theme] .ss-tabs a.on{background:transparent!important;color:#12141C!important;border-bottom:2px solid #7057D9!important}
 :root[data-theme] .ss-tabs a{background:transparent!important}
+/* dense workspace: tighter chrome on section screens */
+:root[data-theme="light"] .ss-kpi{grid-template-columns:repeat(auto-fit,minmax(112px,1fr))!important;gap:8px!important;margin:6px 0 12px!important}
+:root[data-theme="light"] .ss-kpi div{background:#fff;border:1px solid #E7E8EE!important;border-radius:8px!important;padding:9px 11px!important;box-shadow:none}
+:root[data-theme="light"] .ss-kpi span{font-size:11px!important;opacity:1!important;color:#6B7080;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:root[data-theme="light"] .ss-kpi b{font-size:17px!important;line-height:1.3;font-variant-numeric:tabular-nums;color:#171A24}
+.ss-tabs{flex-wrap:nowrap!important;scrollbar-width:thin}
+.ss-tabs a{padding:7px 11px!important;font-size:13px!important}
+.view>h2:first-of-type,.view h2.ss-h2{font-size:18px}
+.view>p.ss-sub,.view .ss-sub{margin:2px 0 6px}
+#ss-root>h2,.view h2+p{margin-top:2px}
+.view .ss-tabs[style*="margin:0 0 8px"]{margin:0 0 6px!important;border-bottom:0}
+.view .ss-tabs[style*="margin:0 0 8px"] a{border:1px solid #E7E8EE!important;border-radius:999px!important;margin:0 4px 0 0;padding:4px 11px!important;font-size:12.5px!important}
+.view .ss-tabs[style*="margin:0 0 8px"] a.on{background:#12141C!important;color:#fff!important;border-color:#12141C!important}
+.tw table td,.tw table th{padding-top:7px!important;padding-bottom:7px!important}
+.view:has(.ss-tabs) .v-head{margin:2px 0 4px}.view:has(.ss-tabs) .v-head h1{font-size:17px;margin:0}.view:has(.ss-tabs) .v-head p{display:none}
+:root[data-theme="light"] .ss-kpi{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))!important;gap:6px!important}
+:root[data-theme="light"] .ss-kpi div{padding:7px 10px!important}
+:root[data-theme="light"] .ss-kpi b{font-size:15px!important}
+.view p[style*="margin:0 0 6px"]{margin:0 0 2px!important;font-size:12.5px}
+.view .tw button,.view .tw .top-btn,.view [class*="tb-"] button,.view .tbar button{height:32px!important;padding:0 12px!important;font-size:12.5px!important;line-height:1}
