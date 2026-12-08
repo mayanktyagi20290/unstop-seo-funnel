@@ -1624,3 +1624,4 @@ table[id^=t-ss-] th{white-space:nowrap!important}
 table#t-ss-pri td:nth-child(n),table#t-ss-pri th:nth-child(n){min-width:0!important;max-width:none!important}
 table#t-ss-pri td:nth-child(2){white-space:nowrap!important;width:140px}
 table#t-ss-pri td:nth-child(5),table#t-ss-pri td:nth-child(6){width:24%}
+.pw>*{min-width:0}@media(max-width:1100px){.pw{grid-template-columns:minmax(0,1fr)!important}#ss-pp{overflow-x:auto}}
