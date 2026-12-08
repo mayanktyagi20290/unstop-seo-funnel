@@ -597,7 +597,22 @@
   }
 
   const bsw = () => `<div class="ss-tabs" style="margin:0 0 8px"><span style="align-self:center;font-size:13px;opacity:.7;margin-right:4px">Traffic:</span>${[['nb', 'Non-branded'], ['all', 'Overall'], ['br', 'Branded']].map(([k, l]) => `<a class="${curB() === k ? 'on' : ''}" style="${curB() === k ? 'font-weight:800' : 'font-weight:500'}" href="${href(Object.assign({}, Object.fromEntries(fp()), { b: k }))}">${l}</a>`).join('')}</div>`;
+
+  // ── grouped sidebar ──
+  function buildNav() {
+    const box = document.getElementById('ss-nav'); if (!box) return;
+    if (!document.getElementById('ss-nav-css')) { const st = document.createElement('style'); st.id = 'ss-nav-css'; st.textContent = '#ss-nav .ss-h{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;opacity:.55;margin:14px 12px 4px}#ss-nav a.ss-n{display:block;padding:7px 12px 7px 22px;margin:1px 0;border-radius:8px;font-size:14px;font-weight:500;color:inherit;text-decoration:none;background:none;border:0}#ss-nav a.ss-n:hover{background:#4f46e514}#ss-nav a.ss-n.on{background:#4f46e51f;color:#4338ca;font-weight:800}'; document.head.appendChild(st); }
+    const P = fp(), seg = P.get('seg') || 'all', t = P.get('t') || '', hasS = !!P.get('s');
+    const SEGT = [['', 'Sections'], ['priority', 'What to do first'], ['queries', 'Search queries'], ['questions', 'Questions & FAQs'], ['rankings', 'Keyword rankings'], ['pages', 'Landing pages'], ['opps', 'SEO opportunities']];
+    const lk = (label, o, on) => `<a class="ss-n ${on ? 'on' : ''}" data-view="sitesec" href="${href(o)}">${label}</a>`;
+    const grp = (title, sg) => `<div class="ss-h">${title}</div>` + SEGT.map(([k, l]) => lk(l, { seg: sg, t: k }, seg === sg && !hasS && (t === k || (k === '' && (t === '' || t === 'overview'))))).join('');
+    box.innerHTML = `<div class="ss-h" style="margin-top:4px">Site Sections</div>` + lk('Overall', { seg: 'all' }, seg === 'all' && !t) + lk('Weekly / Monthly', { seg: 'trends' }, seg === 'trends') + lk('Gen AI / AEO', { seg: 'genai' }, seg === 'genai') + lk('Deep Dive', { seg: 'deep' }, seg === 'deep') + grp('B2B SEO', 'b2b') + grp('B2E SEO', 'b2e');
+  }
+  window.addEventListener('hashchange', () => setTimeout(buildNav, 0));
+  setTimeout(buildNav, 300); setTimeout(buildNav, 1500);
+
   V.sitesec = (A, D) => {
+    setTimeout(buildNav, 0);
     css();
     Object.keys(TABLES).filter(k => k.startsWith('t-ss')).forEach(k => delete TABLES[k]);
     const L0 = ensureQP(D || (A && A.data) || {});
@@ -609,13 +624,13 @@
     if (seg === 'genai') { const r = genai(); return { html: intro + tabs + r.html, mount: r.mount }; }
     if (seg === 'trends') { const r = trends(P, A); return { html: intro + tabs + warn + r.html, mount() { } }; }
     if (seg === 'deep') { const dseg = ['all', 'b2b', 'b2e'].includes(P.get('d')) ? P.get('d') : 'all'; const r = deep(A, D, dseg, sec); return { html: intro + tabs + warn + r.html, mount: r.mount }; }
-    if (sec || ['queries', 'questions', 'rankings', 'priority'].includes(tab)) { const r = drill(A, D, seg, sec, tab); return { html: bsw() + warn + r.html, mount: r.mount }; }
+    if (sec || ['queries', 'questions', 'rankings', 'priority', 'pages', 'opps'].includes(tab)) { const r = drill(A, D, seg, sec, tab); return { html: bsw() + warn + r.html, mount: r.mount }; }
     const M = model(A, D, seg, '');
     const tot = fin({ clicks: sum(M.pages, 'clicks'), impr: sum(M.pages, 'impr'), pw: M.pages.reduce((a, r) => a + r.pos * r.impr, 0) });
     const pt = M.hasPrevPages ? fin({ clicks: sum(M.prevPages, 'clicks'), impr: sum(M.prevPages, 'impr'), pw: M.prevPages.reduce((a, r) => a + r.pos * r.impr, 0) }) : null;
     const cm = (c, p, u) => pt ? dl(c, p, u) : '';
     const kpi = [['Clicks', fmtN(tot.clicks) + cm(tot.clicks, pt && pt.clicks, 'n')], ['Impressions', fmtN(tot.impr) + cm(tot.impr, pt && pt.impr, 'n')], ['CTR', tot.ctr.toFixed(1) + '%' + cm(tot.ctr, pt && pt.ctr, 'pct')], ['Avg position', tot.pos.toFixed(1) + cm(tot.pos, pt && pt.pos, 'pos')], ['Pages', fmtN(M.pages.length)]];
     const sub = seg === 'deep' ? '' : `<div class="ss-tabs">${[['', 'Sections'], ['priority', 'What to do first'], ['queries', 'Search Queries'], ['questions', 'Questions & FAQs'], ['rankings', 'Keyword rankings']].map(([t, l]) => `<a class="${t === '' ? 'on' : ''}" href="${href({ seg, t })}">${l}</a>`).join('')}</div>`;
-    return { html: intro + tabs + sub + warn + `<div class="ss-kpi">${kpi.map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>` + (M.pages.length ? '' : empty('No /employers/ pages found in the loaded Search Console data for this range.')) + gridHtml(M, seg), mount() { } };
+    return { html: intro + tabs + warn + `<div class="ss-kpi">${kpi.map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>` + (M.pages.length ? '' : empty('No /employers/ pages found in the loaded Search Console data for this range.')) + gridHtml(M, seg), mount() { } };
   };
 })();
