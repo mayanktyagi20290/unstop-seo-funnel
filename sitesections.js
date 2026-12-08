@@ -47,7 +47,7 @@
   const curB = () => { const b = fp().get('b'); return ['nb', 'all', 'br'].includes(b) ? b : 'nb'; };
   const curSc = () => { let v = fp().get('sc'); if (!['all', 'b2b', 'b2e'].includes(v)) { try { v = localStorage.getItem('un:scope'); } catch (e) { v = null; } } return ['all', 'b2b', 'b2e'].includes(v) ? v : 'all'; };
   const href = o => '#sitesec?' + new URLSearchParams(Object.entries(Object.assign({ b: curB(), sc: curSc() }, o)).filter(([, v]) => v)).toString();
-  const SEGS = [['all', 'Overall'], ['b2b', 'B2B SEO'], ['b2e', 'B2E SEO'], ['trends', 'Weekly / Monthly'], ['genai', 'Gen AI / AEO'], ['deep', 'Deep Dive']];
+  const SEGS = [['all', 'Overall'], ['b2b', 'B2B SEO'], ['b2e', 'B2E SEO'], ['trends', 'Weekly / Monthly'], ['genai', 'Gen AI / AEO'], ['leads', 'Lead map'], ['deep', 'Deep Dive']];
 
   function css() {
     if (document.getElementById('ss-css')) return;
@@ -606,6 +606,51 @@
     } };
   }
 
+
+  // ── Lead map: organic leads per landing page (sheet snapshot) joined with Search Console ──
+  let LD = null, LDp = false;
+  function ldLoad() { if (LD || LDp) return LD; LDp = true; fetch('leads-data.json?v=' + Date.now()).then(r => r.ok ? r.json() : null).then(j => { LD = j; if (j) window.dispatchEvent(new HashChangeEvent('hashchange')); }).catch(() => { }); return null; }
+  const leadKind = p => /^\/(organiser-panel|user|m\/opportunity|app)(\/|$)/.test(p) ? 'Product / logged-in' : /^\/employers(\/|$)/.test(p) ? 'Employers' : (p === '/' || /contact-us|pricing|our-|company-profile/.test(p)) ? 'Utility / generic' : 'Legacy marketing';
+  function leadsView(A, D) {
+    const L = ldLoad();
+    if (!L) return { html: empty('Loading lead data...'), mount() { } };
+    const fmtD = d => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    const age = Math.floor((Date.now() - new Date(L.updated + 'T00:00:00Z')) / 864e5), sc = curSc();
+    const stamp = `<div class="ss-note" style="border-left-color:${age > 30 ? '#d93025' : '#1fa059'}"><b>Lead data last updated: ${fmtD(L.updated)}</b> (${age} day${age === 1 ? '' : 's'} ago), leads counted up to <b>${fmtD(L.through)}</b>. Source: B2E lead sheet, tab "B2E Leads All Time", filtered to <b>Organic</b> channel and <b>Unique</b> leads (duplicates removed). ${age > 30 ? '<b>Old: send the refreshed sheet and I will update it.</b>' : 'To refresh, ask Claude to re-pull the sheet; this page then updates for everyone.'} Lead windows are fixed (last 28 days to ${fmtD(L.through)} vs the 28 days before); Search Console columns follow the date picker.</div>`;
+    const g = A && A.P ? A.P : [], gm = new Map(); g.forEach(r => { const p = (r.path || pathOnly(r.p)).toLowerCase().replace(/\/$/, '') || '/'; const o = gm.get(p) || { clicks: 0, impr: 0, pw: 0 }; o.clicks += r.clicks; o.impr += r.impr; o.pw += r.pos * r.impr; gm.set(p, o); });
+    const T = L.total, split = (o, l) => `${o.off} official · ${o.camp} campus · ${o.non} non-official`;
+    const chg = (c, p) => dl(c, p, 'n');
+    const kpi = [['Organic leads, last 28d', fmtN(T.l28) + chg(T.l28, T.p28)], ['All-time organic leads', fmtN(T.t)], ['Official email', fmtN(T.off) + ' (' + Math.round(T.off / T.t * 100) + '%)'], ['Campus', fmtN(T.camp) + ' (' + Math.round(T.camp / T.t * 100) + '%)'], ['Non-official (gmail etc.)', fmtN(T.non) + ' (' + Math.round(T.non / T.t * 100) + '%)']];
+    const mrow = L.months.map(m => { const a = L.monthType[m]; return { m, off: a[0], camp: a[1], non: a[2], t: a[0] + a[1] + a[2] }; });
+    const mcols = [{ k: 'm', l: 'Month', cls: 'q', f: r => r.m, csv: r => r.m }, { k: 'off', l: 'Official email', r: 1, f: r => fmtN(r.off), csv: r => r.off }, { k: 'camp', l: 'Campus', r: 1, f: r => fmtN(r.camp), csv: r => r.camp }, { k: 'non', l: 'Non-official', r: 1, f: r => fmtN(r.non), csv: r => r.non }, { k: 't', l: 'Total organic leads', r: 1, f: r => fmtN(r.t), csv: r => r.t }];
+    const rows = L.pages.map(r => { const kind = leadKind(r.p), sg = segOf(r.p), g0 = gm.get(r.p) || null; return { ...r, kind, sg, sec: kind === 'Employers' ? sectionOf(r.p) : kind, clicks: g0 ? g0.clicks : 0, impr: g0 ? g0.impr : 0, pos: g0 && g0.impr ? g0.pw / g0.impr : 0, offPct: r.t ? Math.round(r.off / r.t * 100) : 0, chg: r.l28 - r.p28 }; });
+    // employers pages in Search Console that have no leads at all
+    const have = new Set(rows.map(r => r.p));
+    gm.forEach((v, p) => { if (!have.has(p) && segOf(p)) rows.push({ p, t: 0, off: 0, camp: 0, non: 0, l28: 0, p28: 0, m: L.months.map(() => 0), kind: 'Employers', sg: segOf(p), sec: sectionOf(p), clicks: v.clicks, impr: v.impr, pos: v.impr ? v.pw / v.impr : 0, offPct: 0, chg: 0 }); });
+    const verdict = r => r.l28 >= 2 || (r.t >= 10 && r.l28 >= 1) ? 'Working: bringing leads' : (r.p28 >= 2 && r.l28 === 0) ? 'Lost momentum' : (r.l28 === 0 && r.t <= 2 && r.clicks >= 100) ? 'Traffic, no leads: fix CTA / intent' : (r.l28 >= 1 && r.clicks < 30) ? 'Leads, little SEO traffic: protect + expand' : r.t === 0 ? 'No leads yet' : 'Watch';
+    rows.forEach(r => { r.verdict = verdict(r); });
+    const inScopeRow = r => r.kind !== 'Employers' ? false : (sc === 'all' || r.sg === sc);
+    const emp = rows.filter(inScopeRow).sort((a, b) => b.l28 - a.l28 || b.t - a.t);
+    const mcol = { k: 'm', l: 'Leads by month (Apr→Nov)', f: r => (r.m || []).join(' · '), csv: r => (r.m || []).join('/') };
+    const url = { k: 'p', l: 'Landing page', cls: 'q', f: r => `<a href="https://unstop.com${esc(r.p)}" target="_blank" rel="noopener nofollow">${esc(r.p)}</a>`, csv: r => r.p };
+    const vcol = { k: 'verdict', l: 'Verdict', f: r => `<b style="color:${/^Working/.test(r.verdict) ? '#188038' : /Lost|no leads: fix/.test(r.verdict) ? '#d93025' : 'inherit'}">${esc(r.verdict)}</b>`, csv: r => r.verdict };
+    const num = (k, l) => ({ k, l, r: 1, f: r => fmtN(r[k] || 0), csv: r => r[k] || 0 });
+    const pcols = [url, colSec, num('l28', 'Leads 28d'), num('p28', 'Prev 28d'), { k: 'chg', l: 'Change', r: 1, f: r => (r.chg > 0 ? '+' : '') + r.chg, csv: r => r.chg }, num('t', 'All-time'), num('off', 'Official'), num('camp', 'Campus'), num('non', 'Non-official'), { k: 'offPct', l: 'Official %', r: 1, f: r => r.t ? r.offPct + '%' : '-', csv: r => r.offPct }, num('clicks', 'GSC clicks'), num('impr', 'GSC impr'), { k: 'pos', l: 'GSC pos', r: 1, f: r => r.pos ? r.pos.toFixed(1) : '-', csv: r => r.pos ? r.pos.toFixed(1) : '' }, mcol, vcol];
+    const secM = new Map(); emp.forEach(r => { const o = secM.get(r.sec) || { sec: r.sec, pages: 0, l28: 0, p28: 0, t: 0, off: 0, camp: 0, non: 0, clicks: 0 }; o.pages++; ['l28', 'p28', 't', 'off', 'camp', 'non', 'clicks'].forEach(k => o[k] += r[k] || 0); secM.set(r.sec, o); });
+    const srows = [...secM.values()].sort((a, b) => b.l28 - a.l28 || b.t - a.t);
+    const scols = [{ k: 'sec', l: 'Section', cls: 'q', f: r => `<b>${esc(r.sec)}</b>`, csv: r => r.sec }, num('pages', 'Pages'), num('l28', 'Leads 28d'), num('p28', 'Prev 28d'), num('t', 'All-time'), num('off', 'Official'), num('camp', 'Campus'), num('non', 'Non-official'), num('clicks', 'GSC clicks')];
+    const other = rows.filter(r => r.kind !== 'Employers').sort((a, b) => b.t - a.t);
+    const ocols = [url, { k: 'kind', l: 'Type of page', f: r => esc(r.kind), csv: r => r.kind }, num('l28', 'Leads 28d'), num('p28', 'Prev 28d'), num('t', 'All-time'), num('off', 'Official'), num('camp', 'Campus'), num('non', 'Non-official'), mcol];
+    const sumE = k => emp.reduce((a, r) => a + (r[k] || 0), 0), sumO = k => other.reduce((a, r) => a + (r[k] || 0), 0);
+    const intro = `<p class="hint">Of ${fmtN(T.t)} organic leads, <b>${fmtN(sumE('t'))}</b> came through /employers/ pages in this scope, and <b>${fmtN(sumO('t'))}</b> through other pages (product/logged-in, legacy marketing, contact, home). Pages with a single lead are grouped under "other" (${L.rest.t} leads).</p>`;
+    const html = stamp + `<div class="ss-kpi">${kpi.map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>` + intro +
+      acc(true, 'target', 'green', 'Which /employers/ pages bring leads', 'Fixed lead windows next to Search Console clicks and position. Verdict tells where to act: fix CTA where traffic has no leads, protect pages that bring leads.', emp.length + ' pages', tbl('ldp', pcols, emp, 'l28', 'Filter pages or verdict')) +
+      acc(true, 'target', 'indigo', 'By section', 'Leads and clicks rolled up per product section.', srows.length + ' sections', tbl('lds', scols, srows, 'l28')) +
+      acc(false, 'target', 'orange', 'Month by month and lead type', 'Official email = company domain, Campus = college, Non-official = gmail and similar.', mrow.length + ' months', tbl('ldm', mcols, mrow, 'm')) +
+      acc(false, 'target', 'orange', 'Other pages leads come from', 'Not /employers/ SEO pages: logged-in product pages, old marketing URLs, contact and home. Useful to see what else converts.', other.length + ' pages', tbl('ldo', ocols, other, 't', 'Filter pages'));
+    return { html, mount() { draw(['ldp', 'lds', 'ldm', 'ldo']); } };
+  }
+
   const bsw = () => `<div class="ss-tabs" style="margin:0 0 8px"><span style="align-self:center;font-size:13px;opacity:.7;margin-right:4px">Traffic:</span>${[['nb', 'Non-branded'], ['all', 'Overall'], ['br', 'Branded']].map(([k, l]) => `<a class="${curB() === k ? 'on' : ''}" style="${curB() === k ? 'font-weight:800' : 'font-weight:500'}" href="${href(Object.assign({}, Object.fromEntries(fp()), { b: k }))}">${l}</a>`).join('')}</div>`;
 
   // ── grouped sidebar ──
@@ -635,11 +680,12 @@
     css();
     Object.keys(TABLES).filter(k => k.startsWith('t-ss')).forEach(k => delete TABLES[k]);
     const L0 = ensureQP(D || (A && A.data) || {});
-    const P = fp(), seg0 = ['all', 'b2b', 'b2e', 'deep', 'trends', 'genai'].includes(P.get('seg')) ? P.get('seg') : 'all', seg = ['all', 'b2b', 'b2e'].includes(seg0) ? curSc() : seg0, sec = P.get('s') || '', tab = P.get('t') || 'overview';
+    const P = fp(), seg0 = ['all', 'b2b', 'b2e', 'deep', 'trends', 'genai', 'leads'].includes(P.get('seg')) ? P.get('seg') : 'all', seg = ['all', 'b2b', 'b2e'].includes(seg0) ? curSc() : seg0, sec = P.get('s') || '', tab = P.get('t') || 'overview';
     const tabs = '';
     const intro = bsw() + head('Site Sections', 'The /employers/ inventory by product section: Overall = B2B + B2E, with no URL counted twice. Dates follow the picker at the top.');
-    if (seg !== 'trends' && seg !== 'genai' && L0 && L0.status === 'loading') return { html: intro + tabs + empty('Loading employer queries and the previous period from Search Console (up to 100k rows, can take a minute)...'), mount() { } };
+    if (seg !== 'trends' && seg !== 'genai' && seg !== 'leads' && L0 && L0.status === 'loading') return { html: intro + tabs + empty('Loading employer queries and the previous period from Search Console (up to 100k rows, can take a minute)...'), mount() { } };
     const warn = L0 && L0.status === 'error' ? empty('Could not load employer queries from Search Console (' + L0.err + '). Showing only what the main report already loaded.') : '';
+    if (seg === 'leads') { const r = leadsView(A, D); return { html: intro + tabs + r.html, mount: r.mount }; }
     if (seg === 'genai') { const r = genai(); return { html: intro + tabs + r.html, mount: r.mount }; }
     if (seg === 'trends') { const r = trends(P, A); return { html: intro + tabs + warn + r.html, mount() { } }; }
     if (seg === 'deep') { const dseg = curSc(); const r = deep(A, D, dseg, sec); return { html: intro + tabs + warn + r.html, mount: r.mount }; }
