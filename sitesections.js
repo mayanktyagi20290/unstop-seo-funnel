@@ -353,7 +353,7 @@
     const lost10 = withP.filter(r => r.pos > 10 && r.prevPos <= 10).sort((a, b) => b.impr - a.impr);
     const lost3 = withP.filter(r => r.pos > 3 && r.prevPos <= 3).sort((a, b) => b.impr - a.impr);
     const up = withP.filter(r => r.move >= 3).sort((a, b) => b.move - a.move), down = withP.filter(r => r.move <= -3).sort((a, b) => a.move - b.move);
-    const push = QA.filter(r => r.pos > 3 && r.pos <= 20 && r.impr >= 20).map(r => ({ ...r, gain: Math.round(r.impr * Math.max(0, (M.exp(3) || 0.1) - r.ctr / 100)) })).sort((a, b) => b.gain - a.gain);
+    const push = QA.filter(r => r.pos > 3 && r.pos <= 20 && r.impr >= 20).map(r => ({ ...r, gain: Math.round(r.impr * Math.max(0, (M.exp(3) || 10) - r.ctr) / 100) })).sort((a, b) => b.gain - a.gain);
     const gcols = cols.slice(0, 5).concat([{ k: 'gain', l: 'Extra clicks if top 3 (est.)', r: 1, f: r => fmtN(r.gain), csv: r => r.gain }, colOpp]);
     let ni = 0; const sect = (open, t, d, rows, c, so) => acc(open, 'target', 'green', t, d, rows.length + ' keywords', tbl('rk' + (ni++), c, rows, so));
     const note = M.hasPrevQ ? '' : empty('Previous-period query positions are not loaded, so movement lists are empty. Bucket counts still work.');
@@ -368,11 +368,31 @@
       ids: ['rk0', 'rk1', 'rk2', 'rk3', 'rk4', 'rk5', 'rk6'] };
   }
 
+
+  // ── what to do first: ranked actions across sections, with estimated extra clicks ──
+  function priorityTab(M) {
+    const BV = curB(), QA = M.QA.filter(r => !r.brand), ex = p => M.exp(p) || 0, rows = [];
+    const secs = new Map(); QA.forEach(r => { const a = secs.get(r.sec) || []; a.push(r); secs.set(r.sec, a); });
+    const dec = new Set(((M.A.decay && M.A.decay.queries) || []).map(x => x.q));
+    const add = (sec, action, why, list, gainFn) => { if (!list.length) return; const g = Math.round(list.reduce((a, r) => a + gainFn(r), 0)); const top = list.slice().sort((a, b) => b.impr - a.impr).slice(0, 3).map(r => r.q).join(' | '); rows.push({ sec, action, why, n: list.length, gain: g, top }); };
+    secs.forEach((L, sec) => {
+      add(sec, 'Push to top 3', 'Positions 4-10 with real impressions: improve content, internal links, backlinks', L.filter(r => r.pos > 3 && r.pos <= 10 && r.impr >= 30), r => r.impr * Math.max(0, ex(3) - r.ctr) / 100);
+      add(sec, 'Move to page 1', 'Positions 11-20: strengthen the page or add a section for the query', L.filter(r => r.pos > 10 && r.pos <= 20 && r.impr >= 30), r => r.impr * Math.max(0, ex(10) - r.ctr) / 100);
+      add(sec, 'Fix title / meta', 'Page 1 but CTR is well below normal for that position', L.filter(r => r.opp.includes('Fix title/meta')), r => r.impr * Math.max(0, ex(r.pos) - r.ctr) / 100);
+      add(sec, 'Recover declining queries', 'Lost clicks vs previous period', L.filter(r => dec.has(r.q)), r => Math.max(0, -(r.chg || 0)));
+      add(sec, 'Create / expand a page', 'Impressions but no page ranks in the top 20', L.filter(r => r.pos > 20 && r.impr >= 50), r => r.impr * 0.02);
+    });
+    rows.sort((a, b) => b.gain - a.gain); rows.forEach((r, i) => r.rank = i + 1);
+    const cols = [{ k: 'rank', l: '#', r: 1, f: r => r.rank, csv: r => r.rank }, { k: 'sec', l: 'Section', cls: 'q', f: r => `<b>${esc(r.sec || '-')}</b>`, csv: r => r.sec }, { k: 'action', l: 'Action', f: r => esc(r.action), csv: r => r.action }, { k: 'n', l: 'Keywords', r: 1, f: r => fmtN(r.n), csv: r => r.n }, { k: 'gain', l: 'Est. extra clicks / period', r: 1, f: r => '+' + fmtN(r.gain), csv: r => r.gain }, { k: 'top', l: 'Top queries', f: r => esc(r.top), csv: r => r.top }, { k: 'why', l: 'Why', f: r => esc(r.why), csv: r => r.why }];
+    const tot = rows.reduce((a, r) => a + r.gain, 0);
+    return { body: (BV === 'br' ? empty('Actions are always computed on non-branded queries.') : '') + `<p class="hint">Ranked by estimated extra clicks per period (impressions x CTR gap to the normal CTR of the target position; rough estimate, not a forecast). Total on the table: <b>+${fmtN(tot)}</b> clicks. Estimates overlap between actions, so do not add them blindly.</p>` + tbl('pri', cols, rows, 'gain', 'Filter section or action'), ids: ['pri'] };
+  }
+
   function drill(A, D, seg, sec, tab) {
     const M = model(A, D, seg, sec), O = opportunities(M);
     const nonBrand = M.QA.filter(r => !r.brand);
     const tot = fin({ clicks: sum(M.pages, 'clicks'), impr: sum(M.pages, 'impr'), pw: M.pages.reduce((a, r) => a + r.pos * r.impr, 0) });
-    const TABS = [['overview', 'Overview'], ['queries', 'Search queries'], ['questions', 'Questions & FAQs'], ['rankings', 'Keyword rankings'], ['pages', 'Landing pages'], ['opps', 'SEO opportunities']];
+    const TABS = [['overview', 'Overview'], ['priority', 'What to do first'], ['queries', 'Search queries'], ['questions', 'Questions & FAQs'], ['rankings', 'Keyword rankings'], ['pages', 'Landing pages'], ['opps', 'SEO opportunities']];
     const tabs = `<div class="ss-tabs">${TABS.map(([k, l]) => `<a class="${tab === k ? 'on' : ''}" href="${href({ seg, s: sec, t: k })}">${l}</a>`).join('')}</div>`;
     const back = `<p style="margin:0 0 6px"><a href="${href({ seg })}">← All sections</a></p>`;
     let body = '', ids = [];
@@ -389,6 +409,8 @@
       { const r = queriesTab(M, sec); body = r.body; ids = r.ids; }
     } else if (tab === 'questions') {
       { const r = questionsTab(M, sec); body = r.body; ids = r.ids; }
+    } else if (tab === 'priority') {
+      { const r = priorityTab(M); body = r.body; ids = r.ids; }
     } else if (tab === 'rankings') {
       { const r = rankingsTab(M, sec); body = r.body; ids = r.ids; }
     } else if (tab === 'pages') {
@@ -519,9 +541,9 @@
     let keys = [...all.keys()].sort(); if (gran === 'week') keys = keys.filter(k => +k.slice(1) >= 99 - 16); 
     const partialFirst = gran === 'month', partialLast = gran === 'month' && keys.length;
     const chart = (m, metric, color) => { const v = keys.map(k => { const o = m.get(k); return o ? (metric === 'ctr' ? (o.impr ? o.clicks / o.impr * 100 : 0) : o[metric]) : 0; }); const mx = Math.max(...v, 1), fv = y => metric === 'ctr' ? y.toFixed(2) + '%' : fmtN(Math.round(y));
-      const cols = v.map((y, i) => { const t = lab(keys[i]).split('→'), prev = i ? v[i - 1] : null, ch = prev ? (y - prev) / prev * 100 : null; return `<div style="flex:0 0 78px;text-align:center;display:flex;flex-direction:column;justify-content:flex-end;font-family:Inter,system-ui,sans-serif"><div style="font-size:14px;font-weight:700;color:#111827">${fv(y)}</div><div style="font-size:11px;height:14px;color:${ch == null ? 'transparent' : ch >= 0 ? '#188038' : '#d93025'}">${ch == null ? '-' : (ch >= 0 ? '+' : '') + ch.toFixed(0) + '%'}</div><div style="height:${Math.max(3, y / mx * 150)}px;background:${color};border-radius:4px 4px 0 0;margin:2px 14px 0"></div><div style="border-top:2px solid #cfd6df;padding-top:5px;font-size:13px;font-weight:700;color:#111827">${gran === 'month' ? esc(new Date(keys[i] + '-01T00:00:00Z').toLocaleString('en', { month: 'short', year: '2-digit', timeZone: 'UTC' })) : (i === keys.length - 1 ? 'Latest' : 'W' + (i + 1))}</div>${gran === 'month' ? (i === 0 || i === keys.length - 1 ? '<div style="font-size:11px;color:#5f6b7a">partial</div>' : '') : `<div style="font-size:11px;color:#5f6b7a">${t[0]}<br>${t[1]}</div>`}</div>`; }).join('');
+      const cols = v.map((y, i) => { const t = lab(keys[i]).split('→'), prev = i ? v[i - 1] : null, ch = prev ? (y - prev) / prev * 100 : null; return `<div style="flex:0 0 78px;text-align:center;display:flex;flex-direction:column;justify-content:flex-end;font-family:Inter,system-ui,sans-serif"><div style="font-size:14px;font-weight:700;color:#111827">${fv(y)}</div><div style="font-size:11px;height:14px;color:${ch == null ? 'transparent' : ch >= 0 ? '#188038' : '#d93025'}">${ch == null ? '-' : (ch >= 0 ? '+' : '') + ch.toFixed(0) + '%'}</div><div style="height:${Math.max(3, y / mx * 150)}px;background:${color};border-radius:4px 4px 0 0;margin:2px 14px 0"></div><div style="border-top:2px solid #cfd6df;padding-top:5px;font-size:13px;font-weight:700;color:#111827">${gran === 'month' ? esc(new Date(keys[i] + '-01T00:00:00Z').toLocaleString('en', { month: 'short', year: '2-digit', timeZone: 'UTC' })) : (i === keys.length - 1 ? 'Latest' : 'W' + (i + 1))}</div>${gran === 'month' ? (i === 0 || (i === keys.length - 1 && lastPart) ? '<div style="font-size:11px;color:#5f6b7a">partial</div>' : '') : `<div style="font-size:11px;color:#5f6b7a">${t[0]}<br>${t[1]}</div>`}</div>`; }).join('');
       return `<div style="overflow-x:auto;padding-bottom:6px"><div style="display:flex;align-items:flex-end;min-width:max-content;height:auto;gap:2px">${cols}</div></div>`; };
-    const cur = keys[keys.length - (gran === 'month' ? 1 : 1)], prv = keys[keys.length - 2];
+    const lastPart = gran === 'month' && window.CW_SOURCE && window.CW_SOURCE.end.slice(8) !== String(new Date(Date.UTC(+window.CW_SOURCE.end.slice(0, 4), +window.CW_SOURCE.end.slice(5, 7), 0)).getUTCDate()).padStart(2, '0'), off = lastPart ? 1 : 0, cur = keys[keys.length - 1 - off], prv = keys[keys.length - 2 - off];
     const g = (m, k) => { const o = m.get(k) || { clicks: 0, impr: 0, pw: 0 }; return fin({ ...o }); };
     const a = g(all, cur), b = g(all, prv);
     const kp = [['Clicks', fmtN(a.clicks) + dl(a.clicks, b.clicks, 'n')], ['Impressions', fmtN(a.impr) + dl(a.impr, b.impr, 'n')], ['CTR', a.ctr.toFixed(1) + '%' + dl(a.ctr, b.ctr, 'pct')], ['Avg position', a.pos.toFixed(1) + dl(a.pos, b.pos, 'pos')]];
@@ -530,7 +552,7 @@
     const rowsHtml = (metric) => order.map(sc => { const m = by.get(sc), c = m.get(cur), p = m.get(prv); const vals = keys.map(k => { const o = m.get(k); return o ? o[metric] : 0; }); const ch = (p && p[metric]) ? ((c ? c[metric] : 0) - p[metric]) / p[metric] * 100 : null; return `<tr><td>${esc(sc)}</td>${vals.map(v => `<td class="r">${fmtN(v)}</td>`).join('')}<td class="r">${ch == null ? '-' : `<span style="color:${ch >= 0 ? '#34a853' : '#ea4335'}">${ch >= 0 ? '+' : ''}${ch.toFixed(0)}%</span>`}</td></tr>`; }).join('');
     const tb = (metric, t) => `<h3 style="margin:16px 0 6px">${t} by section</h3><div class="tw"><table class="un-mini ss-tr"><thead><tr><th>Section</th>${hdr}<th class="r">${gran === 'month' ? 'MoM' : 'WoW'}</th></tr></thead><tbody>${rowsHtml(metric)}</tbody></table></div>`;
     const note = gran === 'month' ? empty('Monthly view covers ~16 months. The first and the current month are partial, so compare full months only.') : empty('Weeks end on the last Search Console date; the latest week is complete. Last point is compared with the one before it.');
-    return { html: sel + note + `<div class="ss-kpi">${kp.map(([l, v]) => `<div><span>Latest ${gran === 'month' ? 'month' : 'week'}: ${l}</span><b>${v}</b></div>`).join('')}</div><h3 style="margin:14px 0 4px">Clicks</h3>${chart(all, 'clicks', '#34a853')}<h3 style="margin:14px 0 4px">Impressions</h3>${chart(all, 'impr', '#4285f4')}<h3 style="margin:14px 0 4px">CTR %</h3>${chart(all, 'ctr', '#f29900')}` + tb('clicks', 'Clicks') + tb('impr', 'Impressions') };
+    return { html: sel + note + `<div class="ss-kpi">${kp.map(([l, v]) => `<div><span>${gran === 'month' ? (lastPart ? 'Last full month' : 'Latest month') : 'Latest week'}: ${l}</span><b>${v}</b></div>`).join('')}</div><h3 style="margin:14px 0 4px">Clicks</h3>${chart(all, 'clicks', '#34a853')}<h3 style="margin:14px 0 4px">Impressions</h3>${chart(all, 'impr', '#4285f4')}<h3 style="margin:14px 0 4px">CTR %</h3>${chart(all, 'ctr', '#f29900')}` + tb('clicks', 'Clicks') + tb('impr', 'Impressions') };
   }
 
   const bsw = () => `<div class="ss-tabs" style="margin:0 0 8px"><span style="align-self:center;font-size:13px;opacity:.7;margin-right:4px">Traffic:</span>${[['nb', 'Non-branded'], ['all', 'Overall'], ['br', 'Branded']].map(([k, l]) => `<a class="${curB() === k ? 'on' : ''}" style="${curB() === k ? 'font-weight:800' : 'font-weight:500'}" href="${href(Object.assign({}, Object.fromEntries(fp()), { b: k }))}">${l}</a>`).join('')}</div>`;
@@ -545,13 +567,13 @@
     const warn = L0 && L0.status === 'error' ? empty('Could not load employer queries from Search Console (' + L0.err + '). Showing only what the main report already loaded.') : '';
     if (seg === 'trends') { const r = trends(P, A); return { html: intro + tabs + warn + r.html, mount() { } }; }
     if (seg === 'deep') { const dseg = ['all', 'b2b', 'b2e'].includes(P.get('d')) ? P.get('d') : 'all'; const r = deep(A, D, dseg, sec); return { html: intro + tabs + warn + r.html, mount: r.mount }; }
-    if (sec || ['queries', 'questions', 'rankings'].includes(tab)) { const r = drill(A, D, seg, sec, tab); return { html: bsw() + warn + r.html, mount: r.mount }; }
+    if (sec || ['queries', 'questions', 'rankings', 'priority'].includes(tab)) { const r = drill(A, D, seg, sec, tab); return { html: bsw() + warn + r.html, mount: r.mount }; }
     const M = model(A, D, seg, '');
     const tot = fin({ clicks: sum(M.pages, 'clicks'), impr: sum(M.pages, 'impr'), pw: M.pages.reduce((a, r) => a + r.pos * r.impr, 0) });
     const pt = M.hasPrevPages ? fin({ clicks: sum(M.prevPages, 'clicks'), impr: sum(M.prevPages, 'impr'), pw: M.prevPages.reduce((a, r) => a + r.pos * r.impr, 0) }) : null;
     const cm = (c, p, u) => pt ? dl(c, p, u) : '';
     const kpi = [['Clicks', fmtN(tot.clicks) + cm(tot.clicks, pt && pt.clicks, 'n')], ['Impressions', fmtN(tot.impr) + cm(tot.impr, pt && pt.impr, 'n')], ['CTR', tot.ctr.toFixed(1) + '%' + cm(tot.ctr, pt && pt.ctr, 'pct')], ['Avg position', tot.pos.toFixed(1) + cm(tot.pos, pt && pt.pos, 'pos')], ['Pages', fmtN(M.pages.length)]];
-    const sub = seg === 'deep' ? '' : `<div class="ss-tabs">${[['', 'Sections'], ['queries', 'Search Queries'], ['questions', 'Questions & FAQs'], ['rankings', 'Keyword rankings']].map(([t, l]) => `<a class="${t === '' ? 'on' : ''}" href="${href({ seg, t })}">${l}</a>`).join('')}</div>`;
+    const sub = seg === 'deep' ? '' : `<div class="ss-tabs">${[['', 'Sections'], ['priority', 'What to do first'], ['queries', 'Search Queries'], ['questions', 'Questions & FAQs'], ['rankings', 'Keyword rankings']].map(([t, l]) => `<a class="${t === '' ? 'on' : ''}" href="${href({ seg, t })}">${l}</a>`).join('')}</div>`;
     return { html: intro + tabs + sub + warn + `<div class="ss-kpi">${kpi.map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>` + (M.pages.length ? '' : empty('No /employers/ pages found in the loaded Search Console data for this range.')) + gridHtml(M, seg), mount() { } };
   };
 })();
