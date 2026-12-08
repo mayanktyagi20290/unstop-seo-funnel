@@ -128,7 +128,7 @@
     }).sort((a, b) => b.impr - a.impr);
     const ga = (window.UN_VIEW && window.UN_VIEW.gaPages && window.UN_VIEW.gaPages(D)) || null;
     const sessions = ga ? ga.filter(g => inScope(pathOnly(g.path || ''), seg, sec)).reduce((a, g) => a + (g.sessions || 0), 0) : null;
-    return { pages, qp, QA, exp, sessions, prevQ, prevP, prevPages: prevPagesAll, hasPrevPages: (D0.prevP || []).length > 0, hasPrevQ, A, D0 };
+    return { pages, qp, QA, exp, sessions, live: live ? { status: live.status, n: live.qp.length, pn: live.prev.length, err: live.err } : null, qpN: qp.length, prevQ, prevP, prevPages: prevPagesAll, hasPrevPages: (D0.prevP || []).length > 0, hasPrevQ, A, D0 };
   }
 
   const colSecQ = { k: 'sec', l: 'Section', f: r => esc(r.sec || '-'), csv: r => r.sec || '' };
@@ -140,6 +140,7 @@
   const colOpp = { k: 'opp', l: 'Keyword opportunity', f: r => esc(r.opp || '-'), csv: r => r.opp || '' };
   const colPage = { k: 'path', l: 'Page', cls: 'u', f: r => urlCell(r.p, r.path), csv: r => r.p };
   const empty = t => `<div class="ss-note">${esc(t)}</div>`;
+  const nodata = M => NODATA + (M.live ? ' [Live pull: ' + M.live.status + ', ' + M.live.n + ' employer query x page rows loaded, ' + M.qpN + ' in this selection, ' + M.live.pn + ' for the previous period' + (M.live.err ? ', error: ' + M.live.err : '') + '.]' : ' [Not a live Search Console session: only the main report data is available.]');
   const NODATA = 'No query x page data is loaded for this selection. Connect Search Console (live) or widen the dates; sample data may not include every section.';
   const tbl = (id, cols, rows, sort, ph) => rows.length ? table('t-ss-' + id, cols, rows, { sort, file: 'sitesections-' + id, searchKeys: ['q', 'path', 'name'], pageSize: 25, placeholder: ph || 'Filter' }) : empty('Nothing found for this selection in the loaded data.');
   const draw = ids => ids.forEach(i => { if (TABLES['t-ss-' + i]) drawTable('t-ss-' + i); });
@@ -197,7 +198,7 @@
     const tabs = `<div class="ss-tabs">${TABS.map(([k, l]) => `<a class="${tab === k ? 'on' : ''}" href="${href({ seg, s: sec, t: k })}">${l}</a>`).join('')}</div>`;
     const back = `<p style="margin:0 0 6px"><a href="${href({ seg })}">← All sections</a></p>`;
     let body = '', ids = [];
-    const noQ = !M.QA.length ? empty(NODATA) : '';
+    const noQ = !M.QA.length ? empty(nodata(M)) : '';
     if (tab === 'overview') {
       const pt = M.hasPrevPages ? fin({ clicks: sum(M.prevPages, 'clicks'), impr: sum(M.prevPages, 'impr'), pw: M.prevPages.reduce((a, r) => a + r.pos * r.impr, 0) }) : null;
       const cm = (c, p, u) => pt ? dl(c, p, u) : '';
@@ -281,7 +282,7 @@
     const ready = qrows.filter(r => r.pos <= 5), aeoGap = qrows.filter(r => r.pos > 5 && r.pos <= 20 && r.impr >= 20);
     const aeoCols = [colsQ[0], colPage_(), colSec, C.impr, C.pos, { k: 'stage', l: 'Funnel', f: r => r.stage, csv: r => r.stage }];
     const mod = (n, t, d, rows, cols, sort, extra) => acc(n === 1, 'target', 'indigo', n + '. ' + t, d, (rows ? rows.length + ' rows' : ''), (extra || '') + (rows && rows.length ? tbl('d' + n + (extra ? 'x' : ''), cols, rows, sort) : empty('Nothing found in the loaded data.')));
-    const html = head('Deep Dive', 'Advanced SEO intelligence for the selected segment only. Every table is computed from the loaded Search Console and GA4 data; no numbers are generated.') + selector + (!QA.length ? empty(NODATA) : '') +
+    const html = head('Deep Dive', 'Advanced SEO intelligence for the selected segment only. Every table is computed from the loaded Search Console and GA4 data; no numbers are generated.') + selector + (!QA.length ? empty(nodata(M)) : '') +
       mod(1, 'Query cluster analysis', 'Queries grouped by their most common term, with the action for each cluster.', clusters, acols('c'), 'impr') +
       mod(2, 'Question-based search analysis', 'Questions by their opening word, with the top questions and what to do. The full question list is in each section\'s Questions tab.', qword, acols('q'), 'impr') +
       mod(3, 'Search intent analysis', 'Non-brand queries by searcher intent.', group(nb, r => r.intent), gcols('Intent'), 'impr') +
