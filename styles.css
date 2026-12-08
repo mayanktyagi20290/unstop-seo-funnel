@@ -1557,3 +1557,25 @@ body{background-image:radial-gradient(900px 420px at 85% -80px,rgba(124,92,255,.
 :root[data-theme="light"] .ss-bar i{background:linear-gradient(90deg,#7057D9,#4787C7)!important}
 :root[data-theme="light"] .ss-card small,:root[data-theme="light"] .ss-row span{color:#667085!important}
 :root[data-theme="light"] .ss-row b{color:#20243A!important}
+/* ===== Growth OS direction: charcoal nav, off-white workspace, no lavender/pink ===== */
+:root[data-theme="light"] body,:root[data-theme="light"] .app{background:#F7F7F9!important}
+:root[data-theme="light"] #brandbar{background:#12141C;border-bottom:1px solid #232634;color:#E8EAF0}
+:root[data-theme="light"] #brandbar .bb-brand{color:#fff}
+:root[data-theme="light"] #brandbar .bb-t small{color:#8B90A3}
+:root[data-theme="light"] #brandbar .bb-logo{background:#7057D9;box-shadow:none}
+:root[data-theme="light"] #brandbar .bb-ib,:root[data-theme="light"] #bb-av{background:#1B1E2A;border-color:#2A2E3E;color:#C9CDDA}
+:root[data-theme="light"] #brandbar .bb-ib:hover,:root[data-theme="light"] #bb-av:hover{background:#232738;border-color:#7057D9;color:#fff}
+:root[data-theme="light"] #brandbar #top-conn{border-color:#2A2E3E;color:#C9CDDA}
+:root[data-theme="light"] #ws-bar{background:#fff;border-bottom:1px solid #EDEEF2}
+:root[data-theme="light"] #ws-bar .cr,:root[data-theme="light"] #ws-bar .ws-sub{color:#6B7080}
+:root[data-theme="light"] #ws-bar #shell-k,:root[data-theme="light"] #ws-bar .icon-btn{background:#fff;border:1px solid #E4E6EC}
+:root[data-theme="light"] .app .nav{background:#171A24!important;border-right:1px solid #232634!important}
+:root[data-theme="light"] .nav .ss-n{color:#AEB3C4!important;border-radius:7px}
+:root[data-theme="light"] .nav .ss-n:hover{background:#1F2331!important;color:#fff!important}
+:root[data-theme="light"] .nav .ss-n.on,:root[data-theme="light"] .app .nav .ss-n.on{background:#262A3D!important;color:#fff!important;box-shadow:inset 2px 0 0 #8B6CF0}
+:root[data-theme="light"] .nav .ss-n svg{color:inherit}
+:root[data-theme="light"] .nav .ss-n.on svg{color:#A99BFF}
+:root[data-theme="light"] .nav [class*="grp"],:root[data-theme="light"] .nav .ss-g,:root[data-theme="light"] .nav h4{color:#6E7388!important}
+:root[data-theme="light"] #flt-bar{background:#fff}
+:root[data-theme="light"] #flt-bar #ss-scope{background:#F1F2F6}
+:root[data-theme="light"] #flt-bar #ss-scope button.on{background:#12141C!important}
