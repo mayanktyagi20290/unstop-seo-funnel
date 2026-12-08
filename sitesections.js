@@ -317,11 +317,45 @@
     });
   }
 
+
+  // ── keyword rankings: buckets, movement, push list ──
+  function rankingsTab(M, sec) {
+    const BV = curB(), QA = M.QA.filter(r => BV === 'all' ? true : (BV === 'nb' ? !r.brand : r.brand));
+    const pp = q => { const o = M.prevQ.get(q); return o && o.impr ? o.pos : null; };
+    QA.forEach(r => { r.prevPos = pp(r.q); r.move = r.prevPos == null ? null : r.prevPos - r.pos; });
+    const B = [['Top 3', 0, 3], ['4-10', 3, 10], ['11-20', 10, 20], ['21-50', 20, 50], ['51+', 50, 1e9]];
+    const bk = (l, a, b) => { const cur = QA.filter(r => r.pos > a && r.pos <= b || (a === 0 && r.pos <= b)), pv = M.hasPrevQ ? [...M.prevQ.values()].filter(o => (BV === 'all' || (BV === 'nb') === !(M.A.isBrand && M.A.isBrand(o.q))) && o.pos > a && o.pos <= b && QA.some(x => x.q === o.q)).length : null; return { l, n: cur.length, clicks: sum(cur, 'clicks'), impr: sum(cur, 'impr'), pn: pv, d: pv == null ? null : cur.length - pv }; };
+    const bs = B.map(([l, a, b]) => bk(l, a, b));
+    const bucketT = `<div class="tw"><table class="un-mini"><thead><tr><th>Position</th><th class="r">Keywords</th><th class="r">vs prev (same queries)</th><th class="r">Clicks</th><th class="r">Impressions</th></tr></thead><tbody>${bs.map(o => `<tr><td><b>${o.l}</b></td><td class="r">${fmtN(o.n)}</td><td class="r">${o.d == null ? '-' : `<span style="color:${o.d >= 0 ? '#188038' : '#d93025'}">${o.d >= 0 ? '+' : ''}${o.d}</span>`}</td><td class="r">${fmtN(o.clicks)}</td><td class="r">${fmtN(o.impr)}</td></tr>`).join('')}</tbody></table></div>`;
+    const mv = { k: 'move', l: 'Moved', r: 1, f: r => r.move == null ? '-' : `<span style="color:${r.move >= 0 ? '#188038' : '#d93025'}">${r.move >= 0 ? '▲' : '▼'} ${Math.abs(r.move).toFixed(1)}</span>`, csv: r => r.move == null ? '' : r.move.toFixed(1) };
+    const pv = { k: 'prevPos', l: 'Prev position', r: 1, f: r => r.prevPos == null ? '-' : r.prevPos.toFixed(1), csv: r => r.prevPos == null ? '' : r.prevPos.toFixed(1) };
+    const cols = [colsQ[0], colSecQ, C.impr, C.clicks, C.pos, pv, mv];
+    const withP = QA.filter(r => r.prevPos != null && r.impr >= 5);
+    const gain3 = withP.filter(r => r.pos <= 3 && r.prevPos > 3).sort((a, b) => b.impr - a.impr);
+    const gain10 = withP.filter(r => r.pos <= 10 && r.prevPos > 10).sort((a, b) => b.impr - a.impr);
+    const lost10 = withP.filter(r => r.pos > 10 && r.prevPos <= 10).sort((a, b) => b.impr - a.impr);
+    const lost3 = withP.filter(r => r.pos > 3 && r.prevPos <= 3).sort((a, b) => b.impr - a.impr);
+    const up = withP.filter(r => r.move >= 3).sort((a, b) => b.move - a.move), down = withP.filter(r => r.move <= -3).sort((a, b) => a.move - b.move);
+    const push = QA.filter(r => r.pos > 3 && r.pos <= 20 && r.impr >= 20).map(r => ({ ...r, gain: Math.round(r.impr * Math.max(0, (M.exp(3) || 0.1) - r.ctr / 100)) })).sort((a, b) => b.gain - a.gain);
+    const gcols = cols.slice(0, 5).concat([{ k: 'gain', l: 'Extra clicks if top 3 (est.)', r: 1, f: r => fmtN(r.gain), csv: r => r.gain }, colOpp]);
+    let ni = 0; const sect = (open, t, d, rows, c, so) => acc(open, 'target', 'green', t, d, rows.length + ' keywords', tbl('rk' + (ni++), c, rows, so));
+    const note = M.hasPrevQ ? '' : empty('Previous-period query positions are not loaded, so movement lists are empty. Bucket counts still work.');
+    const lab = BV === 'nb' ? 'Non-branded' : BV === 'br' ? 'Branded' : 'All';
+    return { body: note + `<p class="hint">${lab} keywords, current vs previous period. Position is impression-weighted; queries with fewer than 5 impressions are left out of movement lists.</p>` + bucketT +
+      sect(true, 'Push to top 3', 'Positions 4-20 with the most extra clicks available if they reach position 3.', push, gcols, 'gain') +
+      sect(false, 'Entered top 3', 'Moved into positions 1-3 this period.', gain3, cols, 'impr') +
+      sect(false, 'Entered page 1', 'Moved from page 2+ to the top 10.', gain10, cols, 'impr') +
+      sect(false, 'Dropped out of top 3', 'Were in the top 3, now lower. Defend these first.', lost3, cols, 'impr') +
+      sect(false, 'Dropped off page 1', 'Were in the top 10, now on page 2 or lower.', lost10, cols, 'impr') +
+      sect(false, 'Improved by 3+ places', 'Biggest gainers.', up, cols, 'move') + sect(false, 'Fell by 3+ places', 'Biggest losers.', down, cols, 'move'),
+      ids: ['rk0', 'rk1', 'rk2', 'rk3', 'rk4', 'rk5', 'rk6'] };
+  }
+
   function drill(A, D, seg, sec, tab) {
     const M = model(A, D, seg, sec), O = opportunities(M);
     const nonBrand = M.QA.filter(r => !r.brand);
     const tot = fin({ clicks: sum(M.pages, 'clicks'), impr: sum(M.pages, 'impr'), pw: M.pages.reduce((a, r) => a + r.pos * r.impr, 0) });
-    const TABS = [['overview', 'Overview'], ['queries', 'Search queries'], ['questions', 'Questions & FAQs'], ['pages', 'Landing pages'], ['opps', 'SEO opportunities']];
+    const TABS = [['overview', 'Overview'], ['queries', 'Search queries'], ['questions', 'Questions & FAQs'], ['rankings', 'Keyword rankings'], ['pages', 'Landing pages'], ['opps', 'SEO opportunities']];
     const tabs = `<div class="ss-tabs">${TABS.map(([k, l]) => `<a class="${tab === k ? 'on' : ''}" href="${href({ seg, s: sec, t: k })}">${l}</a>`).join('')}</div>`;
     const back = `<p style="margin:0 0 6px"><a href="${href({ seg })}">← All sections</a></p>`;
     let body = '', ids = [];
@@ -338,6 +372,8 @@
       { const r = queriesTab(M, sec); body = r.body; ids = r.ids; }
     } else if (tab === 'questions') {
       { const r = questionsTab(M, sec); body = r.body; ids = r.ids; }
+    } else if (tab === 'rankings') {
+      { const r = rankingsTab(M, sec); body = r.body; ids = r.ids; }
     } else if (tab === 'pages') {
       const rows = pageRows(M);
       body = tbl('pg', pageCols, rows, 'clicks', 'Filter pages or main queries'); ids = ['pg'];
@@ -492,13 +528,13 @@
     const warn = L0 && L0.status === 'error' ? empty('Could not load employer queries from Search Console (' + L0.err + '). Showing only what the main report already loaded.') : '';
     if (seg === 'trends') { const r = trends(P, A); return { html: intro + tabs + warn + r.html, mount() { } }; }
     if (seg === 'deep') { const dseg = ['all', 'b2b', 'b2e'].includes(P.get('d')) ? P.get('d') : 'all'; const r = deep(A, D, dseg, sec); return { html: intro + tabs + warn + r.html, mount: r.mount }; }
-    if (sec || ['queries', 'questions'].includes(tab)) { const r = drill(A, D, seg, sec, tab); return { html: bsw() + warn + r.html, mount: r.mount }; }
+    if (sec || ['queries', 'questions', 'rankings'].includes(tab)) { const r = drill(A, D, seg, sec, tab); return { html: bsw() + warn + r.html, mount: r.mount }; }
     const M = model(A, D, seg, '');
     const tot = fin({ clicks: sum(M.pages, 'clicks'), impr: sum(M.pages, 'impr'), pw: M.pages.reduce((a, r) => a + r.pos * r.impr, 0) });
     const pt = M.hasPrevPages ? fin({ clicks: sum(M.prevPages, 'clicks'), impr: sum(M.prevPages, 'impr'), pw: M.prevPages.reduce((a, r) => a + r.pos * r.impr, 0) }) : null;
     const cm = (c, p, u) => pt ? dl(c, p, u) : '';
     const kpi = [['Clicks', fmtN(tot.clicks) + cm(tot.clicks, pt && pt.clicks, 'n')], ['Impressions', fmtN(tot.impr) + cm(tot.impr, pt && pt.impr, 'n')], ['CTR', tot.ctr.toFixed(1) + '%' + cm(tot.ctr, pt && pt.ctr, 'pct')], ['Avg position', tot.pos.toFixed(1) + cm(tot.pos, pt && pt.pos, 'pos')], ['Pages', fmtN(M.pages.length)]];
-    const sub = seg === 'deep' ? '' : `<div class="ss-tabs">${[['', 'Sections'], ['queries', 'Search Queries'], ['questions', 'Questions & FAQs']].map(([t, l]) => `<a class="${t === '' ? 'on' : ''}" href="${href({ seg, t })}">${l}</a>`).join('')}</div>`;
+    const sub = seg === 'deep' ? '' : `<div class="ss-tabs">${[['', 'Sections'], ['queries', 'Search Queries'], ['questions', 'Questions & FAQs'], ['rankings', 'Keyword rankings']].map(([t, l]) => `<a class="${t === '' ? 'on' : ''}" href="${href({ seg, t })}">${l}</a>`).join('')}</div>`;
     return { html: intro + tabs + sub + warn + `<div class="ss-kpi">${kpi.map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>` + (M.pages.length ? '' : empty('No /employers/ pages found in the loaded Search Console data for this range.')) + gridHtml(M, seg), mount() { } };
   };
 })();
