@@ -113,9 +113,9 @@
     const exp = pos => { try { return A.curve.at(pos) || 0; } catch (e) { return 0; } };
     const QA = [...m.values()].map(o => {
       fin(o); const meta = qmeta.get(o.q) || {};
-      o.intent = (CW.INTENT_LABEL && CW.INTENT_LABEL[meta.intent]) || (meta.intent ? meta.intent : '-');
+      o.intent = (CW.INTENT_LABEL && CW.INTENT_LABEL[meta.intent]) || (meta.intent ? meta.intent : (A.isBrand && A.isBrand(o.q) ? (CW.INTENT_LABEL && CW.INTENT_LABEL.nav) || 'Branded' : '-'));
       const pq = prevQ.get(o.q); o.prevClicks = hasPrevQ ? (pq ? pq.clicks : 0) : null; o.chg = hasPrevQ ? o.clicks - (pq ? pq.clicks : 0) : null;
-      o.brand = !!meta.brand; o.isQ = Q_RX.test(o.q); o.stage = stageOf(o.q);
+      o.brand = !!(meta.brand || (A.isBrand && A.isBrand(o.q))); o.isQ = Q_RX.test(o.q); o.stage = stageOf(o.q);
       o.pages.sort((a, b) => b.impr - a.impr); o.path = o.pages[0].path; o.p = o.pages[0].p; o.sec = sectionOf(o.path);
       const tags = [];
       if (o.pos <= 3) tags.push('Defend (top 3)');
