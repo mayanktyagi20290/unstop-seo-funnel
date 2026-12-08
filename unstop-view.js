@@ -4495,7 +4495,7 @@
   };
 
   // every funnel screen tries the one-sign-in GA4 load after it renders
-  ['b2e', 'board', 'trends', 'clusters', 'summary', 'actions', 'journeys', 'funnel', 'ga4', 'acquisition', 'engagement', 'leads', 'focus', 'scorecards', 'reviews', 'urlclusters', 'visibility', 'quality'].forEach(k => {
+  ['b2e', 'board', 'trends', 'clusters', 'summary', 'actions', 'journeys', 'funnel', 'ga4', 'acquisition', 'engagement', 'leads', 'focus', 'scorecards', 'reviews', 'urlclusters', 'visibility', 'quality', 'sitesec'].forEach(k => {
     const f = V[k]; if (!f) return;
     V[k] = (A, D) => { const r = f(A, D); if (!r || typeof r !== 'object') return r; const m = r.mount; return { ...r, mount: () => { if (m) m(); gaAuto(D); if (k === 'b2e' || k === 'leads' || k === 'summary') salesAuto(D); } }; };
   });
