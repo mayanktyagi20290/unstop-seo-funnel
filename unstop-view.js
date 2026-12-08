@@ -4499,5 +4499,5 @@
     const f = V[k]; if (!f) return;
     V[k] = (A, D) => { const r = f(A, D); if (!r || typeof r !== 'object') return r; const m = r.mount; return { ...r, mount: () => { if (m) m(); gaAuto(D); if (k === 'b2e' || k === 'leads' || k === 'summary') salesAuto(D); } }; };
   });
-  window.UN_VIEW = { GA, MOE, settings, sampleGa, sampleMoe, gaPages: D => { try { const M = gaModel(D); return M ? M.pages : null; } catch (e) { return null; } } };
+  window.UN_VIEW = { GA, MOE, settings, ga: { token, signIn, runReport, settings }, sampleGa, sampleMoe, gaPages: D => { try { const M = gaModel(D); return M ? M.pages : null; } catch (e) { return null; } } };
 })();

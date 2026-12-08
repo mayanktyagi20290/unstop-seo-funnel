@@ -394,7 +394,7 @@
     const M = model(A, D, seg, sec), O = opportunities(M);
     const nonBrand = M.QA.filter(r => !r.brand);
     const tot = fin({ clicks: sum(M.pages, 'clicks'), impr: sum(M.pages, 'impr'), pw: M.pages.reduce((a, r) => a + r.pos * r.impr, 0) });
-    const TABS = [['overview', 'Overview'], ['priority', 'What to do first'], ['queries', 'Search queries'], ['questions', 'Questions & FAQs'], ['rankings', 'Keyword rankings'], ['pages', 'Landing pages'], ['opps', 'SEO opportunities']];
+    const TABS = [['overview', 'Overview'], ['priority', 'What to do first'], ['queries', 'Search queries'], ['questions', 'Questions & FAQs'], ['rankings', 'Keyword rankings'], ['pages', 'Landing pages'], ['opps', 'SEO opportunities'], ['demo', 'Demo intelligence']];
     const tabs = `<div class="ss-tabs">${TABS.map(([k, l]) => `<a class="${tab === k ? 'on' : ''}" href="${href({ seg, s: sec, t: k })}">${l}</a>`).join('')}</div>`;
     const back = `<p style="margin:0 0 6px"><a href="${href({ seg })}">← All sections</a></p>`;
     let body = '', ids = [];
@@ -411,6 +411,8 @@
       { const r = queriesTab(M, sec); body = r.body; ids = r.ids; }
     } else if (tab === 'questions') {
       { const r = questionsTab(M, sec); body = r.body; ids = r.ids; }
+    } else if (tab === 'demo') {
+      { const r = demoTab(A, D, seg); return { html: back + tabs + r.html, mount: r.mount }; }
     } else if (tab === 'priority') {
       { const r = priorityTab(M); body = r.body; ids = r.ids; }
     } else if (tab === 'rankings') {
@@ -670,7 +672,173 @@
     return { html, mount() { draw(['ldt', 'ldl', 'ldc', 'lds', 'ldo']); } };
   }
 
-    const bsw = () => `<div class="ss-tabs" style="margin:0 0 8px"><span style="align-self:center;font-size:13px;opacity:.7;margin-right:4px">Traffic:</span>${[['nb', 'Non-branded'], ['all', 'Overall'], ['br', 'Branded']].map(([k, l]) => `<a class="${curB() === k ? 'on' : ''}" style="${curB() === k ? 'font-weight:800' : 'font-weight:500'}" href="${href(Object.assign({}, Object.fromEntries(fp()), { b: k }))}">${l}</a>`).join('')}</div>`;
+  
+  // ── Demo conversion intelligence (GA4 Data API, user's own OAuth token in the browser; nothing is stored server-side or in the code) ──
+  const DM = { disc: new Map(), data: new Map() };
+  const demoKey = (pid, a, b) => [pid, a, b].join('|');
+  const ROLES = [['click', 'Demo CTA click'], ['submit', 'Demo form submission'], ['booking', 'Successful demo booking'], ['contact', 'Contact sales enquiry']];
+  const mapKey = pid => 'un:demo-map:' + pid;
+  const mapLoad = pid => { try { const m = JSON.parse(localStorage.getItem(mapKey(pid)) || 'null'); if (m) return Object.assign({ click: [], submit: [], booking: [], contact: [] }, m); } catch (e) { } return { click: [], submit: [], booking: [], contact: [] }; };
+  const mapSave = (pid, m) => { try { localStorage.setItem(mapKey(pid), JSON.stringify(m)); } catch (e) { } };
+  const gaRowsOf = r => { const dn = (r.dimensionHeaders || []).map(h => h.name), mn = (r.metricHeaders || []).map(h => h.name); return (r.rows || []).map(x => { const o = {}; dn.forEach((n, i) => o[n] = x.dimensionValues[i].value); mn.forEach((n, i) => o[n] = +x.metricValues[i].value || 0); return o; }); };
+  const gaDate = d => String(d).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
+  const lpNorm = u => { let p = String(u || '').split(/[?#]/)[0].replace(/^https?:\/\/[^/]+/i, '').toLowerCase().replace(/\/$/, ''); return p || '/'; };
+  const ISORG = 'Organic Search';
+  function demoCtx(A, D) {
+    const GA = window.UN_VIEW && window.UN_VIEW.ga, D0 = (A && A.data) || D || {};
+    let pid = ''; try { pid = localStorage.getItem('un:demo-prop') || ''; } catch (e) { }
+    if (!pid && GA) { try { pid = String(GA.settings(D0.site).ga4Property || '').replace(/\D/g, ''); } catch (e) { } }
+    const src = window.CW_SOURCE, start = D0.start || (src && src.start), end = D0.end || (src && src.end);
+    return { GA, pid, start, end, D0 };
+  }
+  function demoDiscover(c) {
+    const k = demoKey(c.pid, c.start, c.end); let st = DM.disc.get(k); if (st) return st;
+    st = { status: 'loading', rows: [], err: '' }; DM.disc.set(k, st);
+    c.GA.runReport(c.pid, { dateRanges: [{ startDate: c.start, endDate: c.end }], dimensions: [{ name: 'eventName' }], metrics: [{ name: 'eventCount' }, { name: 'totalUsers' }], orderBys: [{ metric: { metricName: 'eventCount' }, desc: true }], limit: 250 })
+      .then(r => { st.rows = gaRowsOf(r).map(o => ({ ev: o.eventName, count: o.eventCount, users: o.totalUsers })); st.status = 'done'; rr(); }).catch(e => { st.status = 'error'; st.err = String(e && e.message || e); rr(); });
+    return st;
+  }
+  function demoLoad(c, map) {
+    const names = [].concat(map.click, map.submit, map.booking, map.contact);
+    const k = demoKey(c.pid, c.start, c.end) + '|' + names.slice().sort().join(','); let st = DM.data.get(k); if (st) return st;
+    st = { status: 'loading', ev: [], sess: [], err: '', notes: [] }; DM.data.set(k, st);
+    const lpF = { filter: { fieldName: 'landingPagePlusQueryString', stringFilter: { matchType: 'CONTAINS', value: '/employers', caseSensitive: false } } };
+    const dims = ['date', 'landingPagePlusQueryString', 'sessionDefaultChannelGroup', 'sessionSourceMedium', 'deviceCategory', 'sessionCampaignName'].map(name => ({ name }));
+    const rep = (dimensions, metrics, filt) => c.GA.runReport(c.pid, { dateRanges: [{ startDate: c.start, endDate: c.end }], dimensions, metrics: metrics.map(name => ({ name })), dimensionFilter: filt, limit: 100000, pages: 3, keepEmptyRows: false });
+    const evP = names.length ? rep(dims.concat([{ name: 'eventName' }]), ['sessions', 'totalUsers', 'eventCount', 'keyEvents', 'engagementRate'], { andGroup: { expressions: [lpF, { filter: { fieldName: 'eventName', inListFilter: { values: names } } }] } }) : Promise.resolve({ rows: [] });
+    // engagementRate is not combinable with every dimension set; fall back without it, and say so
+    const sessP = rep(dims, ['sessions', 'totalUsers', 'engagementRate', 'keyEvents'], lpF).catch(e => { st.notes.push('Sessions report ran without engagementRate/keyEvents: ' + (e.message || e)); return rep(dims, ['sessions', 'totalUsers'], lpF); });
+    Promise.all([evP, sessP]).then(([e, s]) => { st.ev = gaRowsOf(e); st.sess = gaRowsOf(s); st.truncated = (e.rowCount > st.ev.length) || (s.rowCount > st.sess.length); st.status = 'done'; rr(); }).catch(x => { st.status = 'error'; st.err = String(x && x.message || x); rr(); });
+    return st;
+  }
+  function demoTab(A, D, scope) {
+    const c = demoCtx(A, D), head0 = '';
+    if (!c.GA) return { html: empty('GA4 module not loaded yet. Reload the page.'), mount() { } };
+    const connect = `<div class="ss-note"><b>Demo conversion intelligence</b> reads your real GA4 property with your own Google sign-in. The sign-in token lives only in this browser tab (session storage); no secret, key or token is stored in the page code or on GitHub. Numbers come only from GA4; nothing is estimated.</div>`;
+    if (!c.GA.token()) return { html: connect + `<p><button class="btn-primary" id="ss-dm-conn">Connect GA4</button> <span id="ss-dm-msg"></span></p>`, mount() { const b = document.getElementById('ss-dm-conn'); if (b) b.onclick = () => { c.GA.signIn().then(() => window.dispatchEvent(new HashChangeEvent('hashchange'))).catch(e => { const m = document.getElementById('ss-dm-msg'); if (m) m.textContent = e.message; }); }; } };
+    if (!c.pid) return { html: connect + `<p>Enter the GA4 property ID (numbers only, from GA4 Admin &gt; Property details): <input id="ss-dm-pid" placeholder="e.g. 123456789"> <button class="btn" id="ss-dm-pset">Save</button></p>`, mount() { const b = document.getElementById('ss-dm-pset'); if (b) b.onclick = () => { const v = (document.getElementById('ss-dm-pid').value || '').replace(/\D/g, ''); if (v) { try { localStorage.setItem('un:demo-prop', v); } catch (e) { } window.dispatchEvent(new HashChangeEvent('hashchange')); } }; } };
+    const map = mapLoad(c.pid), mapped = ROLES.reduce((n, [k]) => n + map[k].length, 0);
+    const disc = demoDiscover(c);
+    // event mapping panel
+    const rx = /demo|book|schedul|contact|sales|enquir|inquir|meeting|calendly|lead|request|talk|call/i, sug = new Set([].concat(...['demoRequest', 'contactSubmit'].map(k => { try { return (c.GA.settings(c.D0.site).events || {})[k] || []; } catch (e) { return []; } })));
+    const roleOf = ev => ROLES.map(([k]) => k).find(k => map[k].includes(ev)) || '';
+    let mapHtml;
+    if (disc.status === 'loading') mapHtml = empty('Discovering GA4 event names for this date range...');
+    else if (disc.status === 'error') mapHtml = empty('Could not read GA4 events: ' + disc.err);
+    else {
+      const list = disc.rows.slice().sort((a, b) => (rx.test(b.ev) ? 1 : 0) - (rx.test(a.ev) ? 1 : 0) || b.count - a.count);
+      mapHtml = `<p class="hint">Pick which GA4 event means what. Each event can have one role. Events whose name looks demo / contact related are listed first. Nothing is assumed: until you map events, no demo numbers are shown.</p><div class="tw"><table class="un-mini"><thead><tr><th>GA4 event name</th><th class="r">Count (range)</th><th class="r">Users</th><th>Role</th></tr></thead><tbody>${list.slice(0, 80).map(o => `<tr><td>${esc(o.ev)} ${rx.test(o.ev) ? '<small style="color:#1fa059">looks relevant</small>' : ''} ${sug.has(o.ev) ? '<small style="color:#6b7280">in app settings</small>' : ''}</td><td class="r">${fmtN(o.count)}</td><td class="r">${fmtN(o.users)}</td><td><select data-ev="${esc(o.ev)}"><option value="">Not used</option>${ROLES.map(([k, l]) => `<option value="${k}" ${roleOf(o.ev) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div><p><button class="btn-primary" id="ss-dm-save">Save mapping and load demo report</button></p>`;
+    }
+    const mapPanel = acc(mapped === 0, 'target', 'orange', 'Event mapping (settings)', 'Which GA4 events mean demo CTA click, form submission, booking and contact-sales enquiry.', mapped + ' mapped', mapHtml);
+    const mount0 = () => {
+      const sv = document.getElementById('ss-dm-save'); if (sv) sv.onclick = () => { const m = { click: [], submit: [], booking: [], contact: [] }; document.querySelectorAll('select[data-ev]').forEach(s => { if (s.value) m[s.value].push(s.dataset.ev); }); mapSave(c.pid, m); window.dispatchEvent(new HashChangeEvent('hashchange')); };
+    };
+    if (!mapped) return { html: connect + mapPanel, mount: mount0 };
+    const st = demoLoad(c, map);
+    if (st.status === 'loading') return { html: connect + mapPanel + empty('Loading GA4 landing page, channel and event data (can take a minute)...'), mount: mount0 };
+    if (st.status === 'error') return { html: connect + mapPanel + empty('GA4 report failed: ' + st.err), mount: mount0 };
+    return demoReport(A, D, scope, c, map, st, connect + mapPanel, mount0);
+  }
+  function demoReport(A, D, scope, c, map, st, pre, mount0) {
+    const P = fp(), roleOf = ev => ROLES.map(([k]) => k).find(k => map[k].includes(ev));
+    const sg = r => segOf(lpNorm(r.landingPagePlusQueryString)), inSc = (s, sc) => !!s && (sc === 'all' || s === sc);
+    const isOrg = r => r.sessionDefaultChannelGroup === ISORG;
+    // 1 session base (per landing page / channel / source / device / campaign / day)
+    const S = st.sess.filter(r => sg(r)), E = st.ev.filter(r => sg(r));
+    const hasEng = S.length && S[0].engagementRate !== undefined;
+    // events: counts per role; sessions-with-event = max across mapped events of that role in the same session group (avoids double counting when several events share a role)
+    const gk = r => [r.date, r.landingPagePlusQueryString, r.sessionDefaultChannelGroup, r.sessionSourceMedium, r.deviceCategory, r.sessionCampaignName].join('\u0001');
+    const evG = new Map();
+    E.forEach(r => { const role = roleOf(r.eventName); if (!role) return; const k = gk(r), o = evG.get(k) || { r, click: 0, submit: 0, booking: 0, contact: 0, sClick: 0, sSubmit: 0, sBooking: 0, sContact: 0 }; o[role] += r.eventCount; o['s' + role[0].toUpperCase() + role.slice(1)] = Math.max(o['s' + role[0].toUpperCase() + role.slice(1)], r.sessions); evG.set(k, o); });
+    const rowsAll = [...evG.values()].map(o => ({ ...o, date: gaDate(o.r.date), path: lpNorm(o.r.landingPagePlusQueryString), org: isOrg(o.r), ch: o.r.sessionDefaultChannelGroup, sm: o.r.sessionSourceMedium, dev: o.r.deviceCategory }));
+    const sessAll = S.map(r => ({ date: gaDate(r.date), path: lpNorm(r.landingPagePlusQueryString), org: isOrg(r), ch: r.sessionDefaultChannelGroup, sm: r.sessionSourceMedium, dev: r.deviceCategory, sessions: r.sessions, users: r.totalUsers, eng: r.engagementRate, key: r.keyEvents }));
+    const T = (rows, f) => rows.reduce((a, r) => a + (f(r) || 0), 0), sum = T;
+    const forScope = (rows, sc) => rows.filter(r => inSc(segOf(r.path), sc));
+    const tot = sc => { const e = forScope(rowsAll, sc), s = forScope(sessAll, sc), eo = e.filter(r => r.org), so = s.filter(r => r.org); const os = sum(so, r => r.sessions); return { clicks: sum(e, r => r.click), sClicks: sum(e, r => r.sClick), submit: sum(e, r => r.submit), booking: sum(e, r => r.booking), contact: sum(e, r => r.contact), oClicks: sum(eo, r => r.click), oSClicks: sum(eo, r => r.sClick), oSubmit: sum(eo, r => r.submit), oBooking: sum(eo, r => r.booking), oContact: sum(eo, r => r.contact), oSess: os, sess: sum(s, r => r.sessions) }; };
+    const n = (v, ok) => ok ? fmtN(v) : '<span title="No event mapped for this role">not mapped</span>';
+    const has = { click: map.click.length > 0, submit: map.submit.length > 0, booking: map.booking.length > 0, contact: map.contact.length > 0 };
+    const pctS = (a, b) => b ? (a / b * 100).toFixed(2) + '%' : '-';
+    const sc = scope, T0 = tot(sc);
+    const kpi = [['Demo CTA clicks (all channels)', n(T0.clicks, has.click)], ['Demo form submissions', n(T0.submit, has.submit)], ['Successful demo bookings', n(T0.booking, has.booking)], ['Contact-sales enquiries', n(T0.contact, has.contact)], ['Organic demo clicks', n(T0.oClicks, has.click)], ['Organic sessions (GA4)', fmtN(T0.oSess)], ['Organic demo conversion (sessions with a demo click / organic sessions)', has.click ? pctS(T0.oSClicks, T0.oSess) : 'not mapped'], ['Organic form-submit rate (submissions / clicks)', has.click && has.submit ? pctS(T0.oSubmit, T0.oClicks) : 'not mapped']];
+    const cmpRows = [['all', 'Overall (B2B + B2E)'], ['b2b', 'B2B'], ['b2e', 'B2E']].map(([k, l]) => { const t = tot(k); return { seg: l, oSess: t.oSess, clicks: t.oClicks, sClicks: t.oSClicks, submit: t.oSubmit, booking: t.oBooking, contact: t.oContact, ctr: t.oSess ? t.oSClicks / t.oSess * 100 : 0, subRate: t.oClicks ? t.oSubmit / t.oClicks * 100 : 0 }; });
+    const cc = [{ k: 'seg', l: 'Segment (organic)', cls: 'q', f: r => `<b>${esc(r.seg)}</b>`, csv: r => r.seg }, { k: 'oSess', l: 'Organic sessions', r: 1, f: r => fmtN(r.oSess), csv: r => r.oSess }, { k: 'clicks', l: 'Demo clicks', r: 1, f: r => n(r.clicks, has.click), csv: r => r.clicks }, { k: 'sClicks', l: 'Sessions with demo click', r: 1, f: r => n(r.sClicks, has.click), csv: r => r.sClicks }, { k: 'ctr', l: 'Demo conversion', r: 1, f: r => has.click ? r.ctr.toFixed(2) + '%' : '-', csv: r => r.ctr.toFixed(2) }, { k: 'submit', l: 'Form submissions', r: 1, f: r => n(r.submit, has.submit), csv: r => r.submit }, { k: 'subRate', l: 'Submit / click', r: 1, f: r => has.submit && has.click ? r.subRate.toFixed(1) + '%' : '-', csv: r => r.subRate.toFixed(1) }, { k: 'booking', l: 'Bookings', r: 1, f: r => n(r.booking, has.booking), csv: r => r.booking }, { k: 'contact', l: 'Contact enquiries', r: 1, f: r => n(r.contact, has.contact), csv: r => r.contact }];
+    // by source / device (scope, all channels, demo clicks)
+    const sE = forScope(rowsAll, sc), sS = forScope(sessAll, sc);
+    const grp = (keyF, name) => { const m = new Map(); sE.forEach(r => { const k = keyF(r) || '(not set)', o = m.get(k) || { k, clicks: 0, sClicks: 0, submit: 0, booking: 0, sess: 0 }; o.clicks += r.click; o.sClicks += r.sClick; o.submit += r.submit; o.booking += r.booking; m.set(k, o); }); sS.forEach(r => { const k = keyF(r) || '(not set)', o = m.get(k) || { k, clicks: 0, sClicks: 0, submit: 0, booking: 0, sess: 0 }; o.sess += r.sessions; m.set(k, o); }); return [...m.values()].map(o => ({ ...o, name, ctr: o.sess ? o.sClicks / o.sess * 100 : 0 })).sort((a, b) => b.clicks - a.clicks || b.sess - a.sess); };
+    const gcols = l => [{ k: 'k', l, cls: 'q', f: r => esc(r.k), csv: r => r.k }, { k: 'sess', l: 'Sessions', r: 1, f: r => fmtN(r.sess), csv: r => r.sess }, { k: 'clicks', l: 'Demo clicks', r: 1, f: r => fmtN(r.clicks), csv: r => r.clicks }, { k: 'ctr', l: 'Demo conversion', r: 1, f: r => r.ctr.toFixed(2) + '%', csv: r => r.ctr.toFixed(2) }, { k: 'submit', l: 'Submissions', r: 1, f: r => fmtN(r.submit), csv: r => r.submit }, { k: 'booking', l: 'Bookings', r: 1, f: r => fmtN(r.booking), csv: r => r.booking }];
+    const byCh = grp(r => r.ch, 'ch'), bySm = grp(r => r.sm, 'sm'), byDev = grp(r => r.dev, 'dev');
+    // pages
+    const pm = new Map(), pg = p => { let o = pm.get(p); if (!o) { o = { p, path: p, seg: segOf(p), sec: sectionOf(p), oSess: 0, sess: 0, oUsers: 0, engW: 0, oClicks: 0, clicks: 0, oSClicks: 0, oSubmit: 0, oBooking: 0, oContact: 0, l7: 0, p7: 0, gcl: 0, gim: 0 }; pm.set(p, o); } return o; };
+    const endD = new Date(c.end + 'T00:00:00Z'), dAgo = d => Math.floor((endD - new Date(d + 'T00:00:00Z')) / 864e5);
+    forScope(sessAll, sc).forEach(r => { const o = pg(r.path); o.sess += r.sessions; if (r.org) { o.oSess += r.sessions; o.oUsers += r.users; o.engW += (r.eng || 0) * r.sessions; } });
+    forScope(rowsAll, sc).forEach(r => { const o = pg(r.path); o.clicks += r.click; if (r.org) { o.oClicks += r.click; o.oSClicks += r.sClick; o.oSubmit += r.submit; o.oBooking += r.booking; o.oContact += r.contact; const d = dAgo(r.date); if (d >= 0 && d < 7) o.l7 += r.click; else if (d >= 7 && d < 14) o.p7 += r.click; } });
+    const gm = new Map(); ((A && A.P) || []).forEach(r => { const p = lpNorm(r.path || r.p), o = gm.get(p) || { c: 0, i: 0, pw: 0 }; o.c += r.clicks; o.i += r.impr; o.pw += r.pos * r.impr; gm.set(p, o); });
+    gm.forEach((v, p) => { if (inSc(segOf(p), sc)) { const o = pg(p); o.gcl = v.c; o.gim = v.i; o.gpos = v.i ? v.pw / v.i : 0; } });
+    const bofu = new Map(); try { const M = model(A, D, scope === 'all' ? 'all' : scope, ''); M.QA.filter(q => !q.brand && q.stage === 'BOFU').forEach(q => q.pages.forEach(x => { const p = lpNorm(x.path || x.p); bofu.set(p, (bofu.get(p) || 0) + x.impr); })); } catch (e) { }
+    const pages = [...pm.values()].map(o => ({ ...o, eng: o.oSess ? o.engW / o.oSess : null, ctr: o.oSess ? o.oSClicks / o.oSess * 100 : 0, subRate: o.oClicks ? o.oSubmit / o.oClicks * 100 : null, bofu: bofu.get(o.p) || 0, sessRatio: o.gcl ? o.oSess / o.gcl : null }));
+    const url = { k: 'path', l: 'Landing page', cls: 'q', f: r => `<a href="#" data-dpg="${esc(r.p)}">${esc(r.p)}</a>`, csv: r => r.p };
+    const num = (k, l, ok) => ({ k, l, r: 1, f: r => ok === false ? '-' : fmtN(r[k] || 0), csv: r => r[k] || 0 });
+    const pc = [url, colSec, num('oSess', 'Organic sessions'), num('oClicks', 'Demo clicks', has.click), { k: 'ctr', l: 'Demo CTR', r: 1, f: r => has.click ? r.ctr.toFixed(2) + '%' : '-', csv: r => r.ctr.toFixed(2) }, num('oSubmit', 'Form submissions', has.submit), num('oBooking', 'Bookings', has.booking), num('oContact', 'Contact', has.contact)];
+    const gc = [url, num('gcl', 'GSC clicks'), num('gim', 'GSC impressions'), { k: 'gpos', l: 'GSC position', r: 1, f: r => r.gpos ? r.gpos.toFixed(1) : '-', csv: r => r.gpos ? r.gpos.toFixed(1) : '' }, num('oSess', 'GA4 organic sessions'), { k: 'eng', l: 'GA4 engagement rate', r: 1, f: r => r.eng == null || !hasEng ? '-' : (r.eng * 100).toFixed(0) + '%', csv: r => r.eng == null ? '' : (r.eng * 100).toFixed(0) }, num('oClicks', 'Demo clicks', has.click), num('oSubmit', 'Demo submissions', has.submit)];
+    const pRows = pages.filter(r => r.oSess || r.oClicks || r.gim).sort((a, b) => b.oClicks - a.oClicks || b.oSess - a.oSess);
+    const gRows = pages.filter(r => r.gim || r.oSess).sort((a, b) => b.gim - a.gim);
+    // trends (organic + all), last 6 / all
+    const gran = P.get('g') === 'month' ? 'month' : 'week', showAll = P.get('n') === 'all';
+    const bk = d => gran === 'month' ? d.slice(0, 7) : 'W' + String(99 - Math.floor(dAgo(d) / 7)).padStart(2, '0');
+    const tb = new Map(), tadd = (r, k, v) => { if (dAgo(r.date) < 0) return; const b = bk(r.date), o = tb.get(b) || { all: 0, org: 0, sub: 0, bk: 0 }; o[k] += v; tb.set(b, o); };
+    forScope(rowsAll, sc).forEach(r => { tadd(r, 'all', r.click); if (r.org) { tadd(r, 'org', r.click); tadd(r, 'sub', r.submit); tadd(r, 'bk', r.booking); } });
+    let tk = [...tb.keys()].sort(); if (!showAll) tk = tk.slice(-6);
+    const lab = (k, i) => gran === 'month' ? [new Date(k + '-01T00:00:00Z').toLocaleString('en', { month: 'short', year: '2-digit', timeZone: 'UTC' }), ''] : [i === tk.length - 1 ? 'Latest' : 'W' + (+k.slice(1) - 82), (() => { const e = new Date(endD - (99 - +k.slice(1)) * 7 * 864e5), b = new Date(e - 6 * 864e5); return b.toISOString().slice(5, 10) + '→' + e.toISOString().slice(5, 10); })()];
+    const tl = tk.map(lab), tv = f => tk.map(k => (tb.get(k) || { all: 0, org: 0, sub: 0, bk: 0 })[f]);
+    const sel = (arr, cur, mk) => `<div class="ss-tabs" style="margin:6px 0">${arr.map(([k, l]) => `<a class="${cur === k ? 'on' : ''}" style="${cur === k ? 'font-weight:800' : 'font-weight:500'}" href="${mk(k)}">${l}</a>`).join('')}</div>`;
+    const ctl = sel([['week', 'Weekly'], ['month', 'Monthly']], gran, k => href({ seg: P.get('seg') || scope, t: 'demo', g: k, n: P.get('n') })) + sel([['', 'Last 6'], ['all', 'All']], showAll ? 'all' : '', k => href({ seg: P.get('seg') || scope, t: 'demo', g: gran, n: k }));
+    const bars = (t, f, col) => `<h3 style="margin:14px 0 4px">${t}</h3>${barsHtml(tv(f), tl, col, fmtN)}`;
+    // opportunities (organic, scope pages)
+    const oTot = tot(sc), baseCtr = oTot.oSess ? oTot.oSClicks / oTot.oSess * 100 : 0, topT = pages.map(r => r.oSess).sort((a, b) => b - a)[Math.floor(pages.length * 0.25)] || 100;
+    const O = [];
+    if (has.click) {
+      pages.filter(r => r.oSess >= Math.max(100, topT) && r.oClicks === 0).forEach(r => O.push({ t: 'High organic traffic, zero demo clicks', p: r.p, why: fmtN(r.oSess) + ' organic sessions, 0 demo clicks', act: 'Add a visible demo CTA above the fold and in the first scroll; match the CTA copy to the page intent.', k: r.oSess }));
+      if (has.submit) pages.filter(r => r.oClicks >= 5 && r.subRate != null && r.subRate < 20).forEach(r => O.push({ t: 'Demo clicks but poor submission rate', p: r.p, why: r.oClicks + ' clicks, ' + r.oSubmit + ' submissions (' + r.subRate.toFixed(0) + '%)', act: 'Check the form: fewer fields, clear value statement, mobile layout, error tracking.', k: r.oClicks }));
+      pages.filter(r => r.oSess >= 30 && r.oSClicks >= 3 && r.ctr >= Math.max(2 * baseCtr, 1)).forEach(r => O.push({ t: 'High demo conversion', p: r.p, why: r.ctr.toFixed(1) + '% of organic sessions click demo (segment average ' + baseCtr.toFixed(1) + '%)', act: 'Protect and scale: more internal links to this page, rank for adjacent queries, reuse its CTA pattern.', k: r.oSClicks }));
+      pages.filter(r => r.p7 >= 3 && r.l7 < r.p7).forEach(r => O.push({ t: 'Losing demo clicks week over week', p: r.p, why: r.l7 + ' demo clicks in the last 7 days vs ' + r.p7 + ' the 7 days before', act: 'Check rank/position and CTA changes on this page in the last two weeks.', k: r.p7 - r.l7 }));
+      pages.filter(r => r.bofu >= 300 && r.ctr < 1 && r.oSess >= 30).forEach(r => O.push({ t: 'Commercial queries, weak demo conversion', p: r.p, why: fmtN(r.bofu) + ' impressions on commercial (BOFU) queries, demo conversion ' + r.ctr.toFixed(2) + '%', act: 'Rewrite hero and CTA for buyer intent (pricing, comparison, trial), add proof and a demo block.', k: r.bofu }));
+    }
+    if (hasEng) pages.filter(r => r.gim >= 1000 && r.eng != null && r.oSess >= 30 && r.eng < 0.4).forEach(r => O.push({ t: 'Strong GSC impressions, weak GA4 engagement', p: r.p, why: fmtN(r.gim) + ' GSC impressions, only ' + (r.eng * 100).toFixed(0) + '% of organic sessions engaged', act: 'Intent mismatch or slow/thin page: align the title/H1 with the page, improve above-the-fold content and speed.', k: r.gim }));
+    O.sort((a, b) => b.k - a.k);
+    const oc = [{ k: 't', l: 'Opportunity', f: r => `<b>${esc(r.t)}</b>`, csv: r => r.t }, { k: 'p', l: 'Landing page', cls: 'q', f: r => `<a href="#" data-dpg="${esc(r.p)}">${esc(r.p)}</a>`, csv: r => r.p }, { k: 'why', l: 'Evidence (GA4 / GSC)', f: r => esc(r.why), csv: r => r.why }, { k: 'act', l: 'Recommended action', f: r => esc(r.act), csv: r => r.act }];
+    const notes = (st.truncated ? empty('GA4 returned more rows than this page loads (3 pages of 100,000). Narrow the date range for exact totals.') : '') + (st.notes.length ? empty(st.notes.join(' ')) : '') + (hasEng ? '' : empty('engagementRate was not available for this report, so engagement-based opportunities are hidden.'));
+    const defs = `<p class="hint">Definitions: <b>Organic</b> = GA4 default channel group "Organic Search" (session attribution of the landing session). <b>Demo CTR</b> = organic sessions with at least one demo CTA click / organic sessions (counted per session, so repeat clicks are not double counted). <b>Clicks</b> = event counts. A CTA click is never counted as a booking. GSC clicks and GA4 sessions are different things and are shown side by side, not equated. Pages are joined on the normalised path (query string, case and trailing slash removed). Range: ${esc(c.start)} to ${esc(c.end)}; GA4 events: click = ${esc(map.click.join(', ') || 'none')}; submit = ${esc(map.submit.join(', ') || 'none')}; booking = ${esc(map.booking.join(', ') || 'none')}; contact = ${esc(map.contact.join(', ') || 'none')}.</p>`;
+    const html = pre + notes + defs + `<div class="ss-kpi">${kpi.map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>` +
+      acc(true, 'target', 'green', 'Overall vs B2B vs B2E (organic)', 'Same definitions for each segment; B2B/B2E use the app URL classification.', '3 rows', tbl('dmc', cc, cmpRows, 'oSess')) +
+      acc(true, 'target', 'indigo', 'Landing pages: organic sessions, demo clicks, submissions, bookings', 'Click a page for its detailed performance. Sort any column.', pRows.length + ' pages', tbl('dmp', pc, pRows, 'oClicks', 'Filter pages') + '<div id="ss-dm-det"></div>') +
+      acc(false, 'target', 'indigo', 'GSC vs GA4 by page', 'GSC clicks/impressions next to GA4 organic sessions and demo events. They are different measures.', gRows.length + ' pages', tbl('dmg', gc, gRows, 'gim', 'Filter pages')) +
+      acc(true, 'target', 'orange', 'SEO opportunities from demo data', 'Rules run on the data above; thresholds are in the evidence column.', O.length + ' findings', tbl('dmo', oc, O, 'k', 'Filter opportunities')) +
+      acc(false, 'target', 'green', 'Demo trend', 'Demo clicks per ' + gran + ' (all channels and organic), organic submissions and bookings.', tk.length + ' periods', ctl + (has.click ? bars('Demo clicks, all channels', 'all', '#4285f4') + bars('Demo clicks, organic', 'org', '#34a853') : '') + (has.submit ? bars('Form submissions, organic', 'sub', '#f29900') : '') + (has.booking ? bars('Successful bookings, organic', 'bk', '#188038') : '')) +
+      acc(false, 'target', 'indigo', 'Demo clicks by traffic source', 'Channel group and source / medium.', byCh.length + ' channels', tbl('dmch', gcols('Channel group'), byCh, 'clicks') + tbl('dmsm', gcols('Source / medium'), bySm, 'clicks')) +
+      acc(false, 'target', 'indigo', 'Demo clicks by device', 'Device category.', byDev.length + ' devices', tbl('dmdv', gcols('Device'), byDev, 'clicks'));
+    const detail = path => {
+      const r = pages.find(x => x.p === path); if (!r) return '';
+      const e = rowsAll.filter(x => x.path === path), s = sessAll.filter(x => x.path === path);
+      const wk = new Map(); e.forEach(x => { const b = bk(x.date); const o = wk.get(b) || { c: 0, oc: 0, os: 0, sb: 0 }; o.c += x.click; if (x.org) { o.oc += x.click; o.sb += x.submit; } wk.set(b, o); }); s.forEach(x => { if (!x.org) return; const b = bk(x.date), o = wk.get(b) || { c: 0, oc: 0, os: 0, sb: 0 }; o.os += x.sessions; wk.set(b, o); });
+      let ks = [...wk.keys()].sort(); if (!showAll) ks = ks.slice(-6); const ls = ks.map(k => lab(k, ks.indexOf(k)));
+      const mini = (t, f, col) => `<h4 style="margin:10px 0 2px">${t}</h4>${barsHtml(ks.map(k => (wk.get(k) || {})[f] || 0), ls, col, fmtN)}`;
+      const chM = new Map(); e.forEach(x => { const o = chM.get(x.ch) || { ch: x.ch, c: 0, s: 0 }; o.c += x.click; chM.set(x.ch, o); }); s.forEach(x => { const o = chM.get(x.ch) || { ch: x.ch, c: 0, s: 0 }; o.s += x.sessions; chM.set(x.ch, o); });
+      const devM = new Map(); e.forEach(x => { const o = devM.get(x.dev) || { d: x.dev, c: 0 }; o.c += x.click; devM.set(x.dev, o); });
+      const camp = new Map(); st.ev.filter(x => lpNorm(x.landingPagePlusQueryString) === path && roleOf(x.eventName) === 'click').forEach(x => camp.set(x.sessionCampaignName || '(not set)', (camp.get(x.sessionCampaignName || '(not set)') || 0) + x.eventCount));
+      const li = (a, f) => a.sort((x, y) => f(y) - f(x)).slice(0, 8).map(x => '<li>' + f.l(x) + '</li>').join('');
+      return `<div class="panel" style="margin-top:14px"><div class="panel-h"><h2>${esc(path)}</h2></div><div class="panel-b"><div class="ss-kpi"><div><span>Organic sessions</span><b>${fmtN(r.oSess)}</b></div><div><span>Demo clicks (organic)</span><b>${n(r.oClicks, has.click)}</b></div><div><span>Demo CTR</span><b>${has.click ? r.ctr.toFixed(2) + '%' : '-'}</b></div><div><span>Submissions</span><b>${n(r.oSubmit, has.submit)}</b></div><div><span>Bookings</span><b>${n(r.oBooking, has.booking)}</b></div><div><span>GSC clicks / impr.</span><b>${fmtN(r.gcl)} / ${fmtN(r.gim)}</b></div></div>
+        <p class="hint">Channels: ${[...chM.values()].sort((a, b) => b.s - a.s).slice(0, 6).map(x => esc(x.ch) + ' ' + fmtN(x.s) + ' sessions / ' + fmtN(x.c) + ' clicks').join(' · ') || '-'} &nbsp;|&nbsp; Devices (clicks): ${[...devM.values()].sort((a, b) => b.c - a.c).map(x => esc(x.d) + ' ' + fmtN(x.c)).join(' · ') || '-'} &nbsp;|&nbsp; Campaigns (clicks): ${[...camp.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(x => esc(x[0]) + ' ' + fmtN(x[1])).join(' · ') || '-'}</p>
+        ${mini('Organic sessions per ' + gran, 'os', '#4285f4')}${has.click ? mini('Demo clicks (organic) per ' + gran, 'oc', '#34a853') : ''}${has.submit ? mini('Form submissions (organic) per ' + gran, 'sb', '#f29900') : ''}</div></div>`;
+    };
+    const mount = () => {
+      mount0(); draw(['dmc', 'dmp', 'dmg', 'dmo', 'dmch', 'dmsm', 'dmdv']);
+      const view = document.getElementById('view'); if (!view || view.__dmw) return; view.__dmw = true;
+      view.addEventListener('click', e => { const a = e.target.closest('[data-dpg]'); if (!a) return; e.preventDefault(); const box = document.getElementById('ss-dm-det'); if (box) { box.innerHTML = detail(a.dataset.dpg); box.scrollIntoView({ block: 'nearest' }); } });
+    };
+    return { html, mount };
+  }
+
+  const bsw = () => `<div class="ss-tabs" style="margin:0 0 8px"><span style="align-self:center;font-size:13px;opacity:.7;margin-right:4px">Traffic:</span>${[['nb', 'Non-branded'], ['all', 'Overall'], ['br', 'Branded']].map(([k, l]) => `<a class="${curB() === k ? 'on' : ''}" style="${curB() === k ? 'font-weight:800' : 'font-weight:500'}" href="${href(Object.assign({}, Object.fromEntries(fp()), { b: k }))}">${l}</a>`).join('')}</div>`;
 
   // ── grouped sidebar ──
 
@@ -686,7 +854,7 @@
     const box = document.getElementById('ss-nav'); if (!box) return;
     if (!document.getElementById('ss-nav-css')) { const st = document.createElement('style'); st.id = 'ss-nav-css'; st.textContent = '#ss-nav .ss-h{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;opacity:.55;margin:14px 12px 4px}#ss-nav a.ss-n{display:block;padding:7px 12px 7px 22px;margin:1px 0;border-radius:8px;font-size:14px;font-weight:500;color:inherit;text-decoration:none;background:none;border:0}#ss-nav a.ss-n:hover{background:#4f46e514}#ss-nav a.ss-n.on{background:#4f46e51f;color:#4338ca;font-weight:800}'; document.head.appendChild(st); }
     const P = fp(), sc = curSc(), seg0 = P.get('seg') || 'all', seg = ['all', 'b2b', 'b2e'].includes(seg0) ? sc : seg0, t = P.get('t') || '', hasS = !!P.get('s');
-    const SEGT = [['', 'Sections'], ['priority', 'What to do first'], ['queries', 'Search queries'], ['questions', 'Questions & FAQs'], ['rankings', 'Keyword rankings'], ['pages', 'Landing pages'], ['opps', 'SEO opportunities']];
+    const SEGT = [['', 'Sections'], ['priority', 'What to do first'], ['queries', 'Search queries'], ['questions', 'Questions & FAQs'], ['rankings', 'Keyword rankings'], ['pages', 'Landing pages'], ['opps', 'SEO opportunities'], ['demo', 'Demo intelligence']];
     const lk = (label, o, on) => `<a class="ss-n ${on ? 'on' : ''}" data-view="sitesec" href="${href(o)}">${label}</a>`;
     const grp = (title, sg) => `<div class="ss-h">${title}</div>` + SEGT.map(([k, l]) => lk(l, { seg: sg, t: k }, seg === sg && !hasS && (t === k || (k === '' && (t === '' || t === 'overview'))))).join('');
     const open = k => { try { return localStorage.getItem('un:nav-' + k) !== '0'; } catch (e) { return true; } };
@@ -715,7 +883,7 @@
     if (seg === 'genai') { const r = genai(); return { html: intro + tabs + r.html, mount: r.mount }; }
     if (seg === 'trends') { const r = trends(P, A); return { html: intro + tabs + warn + r.html, mount() { } }; }
     if (seg === 'deep') { const dseg = curSc(); const r = deep(A, D, dseg, sec); return { html: intro + tabs + warn + r.html, mount: r.mount }; }
-    if (sec || ['queries', 'questions', 'rankings', 'priority', 'pages', 'opps'].includes(tab)) { const r = drill(A, D, seg, sec, tab); return { html: bsw() + warn + r.html, mount: r.mount }; }
+    if (sec || ['queries', 'questions', 'rankings', 'priority', 'pages', 'opps', 'demo'].includes(tab)) { const r = drill(A, D, seg, sec, tab); return { html: bsw() + warn + r.html, mount: r.mount }; }
     const M = model(A, D, seg, '');
     const tot = fin({ clicks: sum(M.pages, 'clicks'), impr: sum(M.pages, 'impr'), pw: M.pages.reduce((a, r) => a + r.pos * r.impr, 0) });
     const pt = M.hasPrevPages ? fin({ clicks: sum(M.prevPages, 'clicks'), impr: sum(M.prevPages, 'impr'), pw: M.prevPages.reduce((a, r) => a + r.pos * r.impr, 0) }) : null;
