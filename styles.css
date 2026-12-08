@@ -1618,3 +1618,9 @@ body{background-image:radial-gradient(900px 420px at 85% -80px,rgba(124,92,255,.
 :root[data-theme="light"] .ss-kpi b{font-size:15px!important}
 .view p[style*="margin:0 0 6px"]{margin:0 0 2px!important;font-size:12.5px}
 .view .tw button,.view .tw .top-btn,.view [class*="tb-"] button,.view .tbar button{height:32px!important;padding:0 12px!important;font-size:12.5px!important;line-height:1}
+.tw table#t-ss-pri,table[id^=t-ss-]{min-width:0!important}
+table[id^=t-ss-] td,table[id^=t-ss-] th{white-space:normal!important}
+table[id^=t-ss-] th{white-space:nowrap!important}
+table#t-ss-pri td:nth-child(n),table#t-ss-pri th:nth-child(n){min-width:0!important;max-width:none!important}
+table#t-ss-pri td:nth-child(2){white-space:nowrap!important;width:140px}
+table#t-ss-pri td:nth-child(5),table#t-ss-pri td:nth-child(6){width:24%}
