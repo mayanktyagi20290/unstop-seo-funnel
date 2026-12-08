@@ -693,7 +693,7 @@
     const rep = lk('Weekly / Monthly', { seg: 'trends' }, seg === 'trends') + lk('Gen AI / AEO', { seg: 'genai' }, seg === 'genai') + lk('Deep Dive', { seg: 'deep' }, seg === 'deep');
     const leads = lk('B2E leads', { seg: 'leads' }, seg === 'leads') + lk('B2B leads', { seg: 'leadsb2b' }, seg === 'leadsb2b');
     const gt = ({ all: 'Employers', b2b: 'B2B SEO', b2e: 'B2E SEO' })[sc];
-    box.innerHTML = sect('leads', 'Leads', leads) + sect('rep', 'Reports', rep) + sect('grp', gt, SEGT.map(([k, l]) => lk(l, { seg: sc, t: k }, seg === sc && !hasS && (t === k || (k === '' && (t === '' || t === 'overview'))))).join(''));
+    box.innerHTML = sect('rep', 'Reports', rep) + sect('grp', gt, SEGT.map(([k, l]) => lk(l, { seg: sc, t: k }, seg === sc && !hasS && (t === k || (k === '' && (t === '' || t === 'overview'))))).join('')) + sect('leads', 'Leads', leads);
     box.onclick = e => { const h = e.target.closest('.ss-tg'); if (!h) return; const k = h.dataset.k; try { localStorage.setItem('un:nav-' + k, open(k) ? '0' : '1'); } catch (x) { } buildNav(); };
   }
   window.addEventListener('hashchange', () => setTimeout(() => { buildNav(); buildScope(); }, 0));
