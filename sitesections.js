@@ -1073,4 +1073,6 @@
     const cc = commandCenter(A, D, seg, M);
     return { html: intro + tabs + warn + cc.html + (M.pages.length ? '' : empty('No /employers/ pages found in the loaded Search Console data for this range.')) + '<h3 style="margin:18px 0 6px">Sections</h3>' + gridHtml(M, seg), mount() { draw(cc.ids); } };
   };
+  // one sign-in: after each Site Sections screen renders, let the main app auto-load GA4 for the same dates
+  const _ss = V.sitesec; V.sitesec = (A, D) => { const r = _ss(A, D); if (!r || typeof r !== 'object') return r; const m = r.mount; return { ...r, mount() { if (m) m(); try { const U = window.UN_VIEW; if (U && U.gaAuto) U.gaAuto(D || (A && A.data)); } catch (e) { } } }; };
 })();
