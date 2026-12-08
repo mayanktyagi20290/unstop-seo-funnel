@@ -544,7 +544,7 @@
     return null;
   }
   function loaded(data) {
-    D = data;
+    D = data; window.CW_LOADED_AT = Date.now();
     if (data.source !== 'demo') DEMO_FULL = null;
     // a fresh analysis starts a fresh Back history; a reload that restores the last one keeps it
     if (!RESTORING) { NAV.length = 0; sess.set('nav', []); }
