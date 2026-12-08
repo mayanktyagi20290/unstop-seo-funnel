@@ -608,21 +608,21 @@
 
 
   // ── Lead map: organic leads per landing page (sheet snapshot) joined with Search Console ──
-  let LD = null, LDp = false;
-  function ldLoad() { if (LD || LDp) return LD; LDp = true; fetch('leads-data.json?v=' + Date.now()).then(r => r.ok ? r.json() : null).then(j => { LD = j; if (j) window.dispatchEvent(new HashChangeEvent('hashchange')); }).catch(() => { }); return null; }
-  const leadKind = p => /^\/(organiser-panel|user|m\/opportunity|app)(\/|$)/.test(p) ? 'Product / logged-in' : /^\/employers(\/|$)/.test(p) ? 'Employers' : (p === '/' || /contact-us|pricing|our-|company-profile/.test(p)) ? 'Utility / generic' : 'Legacy marketing';
-  function leadsView(A, D) {
-    const L = ldLoad();
+  const LDC = {};
+  function ldLoad(file) { const c = LDC[file] || (LDC[file] = { d: null, p: false }); if (c.d || c.p) return c.d; c.p = true; fetch(file + '?v=' + Date.now()).then(r => r.ok ? r.json() : null).then(j => { c.d = j; if (j) window.dispatchEvent(new HashChangeEvent('hashchange')); }).catch(() => { }); return null; }
+  const leadKind = p => p === '(no page recorded)' ? 'No page recorded' : /^\/(organiser-panel|user|m\/opportunity|app)(\/|$)/.test(p) ? 'Product / logged-in' : /^\/employers(\/|$)/.test(p) ? 'Employers' : (p === '/' || /contact-us|pricing|our-|company-profile/.test(p)) ? 'Utility / generic' : 'Legacy marketing';
+  function leadsView(A, D, lk) {
+    const B2 = lk === 'b2b', L = ldLoad(B2 ? 'leads-b2b-data.json' : 'leads-data.json');
     if (!L) return { html: empty('Loading lead data...'), mount() { } };
-    const P = fp(), gran = P.get('g') === 'month' ? 'month' : 'week', sc = curSc();
+    const P = fp(), gran = P.get('g') === 'month' ? 'month' : 'week', sc = B2 ? 'b2b' : curSc();
     const fmtD = d => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
     const age = Math.floor((Date.now() - new Date(L.updated + 'T00:00:00Z')) / 864e5), thr = new Date(L.through + 'T00:00:00Z');
     const iso = d => d.toISOString().slice(0, 10), NW = L.weeks, NM = L.months.length, N = gran === 'month' ? NM : NW;
     const wl = i => { const e = new Date(thr - (NW - 1 - i) * 7 * 864e5), b = new Date(e - 6 * 864e5); return { s: iso(b).slice(5), e: iso(e).slice(5) }; };
     const labs = Array.from({ length: N }, (_, i) => gran === 'month' ? [new Date(L.months[i] + '-01T00:00:00Z').toLocaleString('en', { month: 'short', year: '2-digit', timeZone: 'UTC' }), ''] : [i === N - 1 ? 'Latest' : 'W' + (i + 1), wl(i).s + '→' + wl(i).e]);
-    const stamp = `<div class="ss-note" style="border-left-color:${age > 30 ? '#d93025' : '#1fa059'}"><b>Lead data last updated: ${fmtD(L.updated)}</b> (${age} day${age === 1 ? '' : 's'} ago), leads counted up to <b>${fmtD(L.through)}</b>. Source: B2E lead sheet, tab "B2E Leads All Time", <b>Organic</b> channel, <b>Unique</b> leads only. ${age > 30 ? '<b>Old: ask Claude to re-pull the sheet.</b>' : 'To refresh, ask Claude to re-pull the sheet; it updates for everyone.'} Weeks end on ${fmtD(L.through)}; Search Console traffic is bucketed the same way, so leads and clicks line up.</div>`;
+    const stamp = `<div class="ss-note" style="border-left-color:${age > 30 ? '#d93025' : '#1fa059'}"><b>Lead data last updated: ${fmtD(L.updated)}</b> (${age} day${age === 1 ? '' : 's'} ago), leads counted up to <b>${fmtD(L.through)}</b>. Source: ${esc(L.source)}. ${age > 30 ? '<b>Old: ask Claude to re-pull the sheet.</b>' : 'To refresh, ask Claude to re-pull the sheet; it updates for everyone.'} Weeks end on ${fmtD(L.through)}; Search Console traffic is bucketed the same way, so leads and clicks line up.</div>` + (L.caveat ? `<div class="ss-note" style="border-left-color:#d93025"><b>Read this first:</b> ${esc(L.caveat)}</div>` : '');
     const sel = (arr, cur, mk) => `<div class="ss-tabs" style="margin:6px 0">${arr.map(([k, l]) => `<a class="${cur === k ? 'on' : ''}" style="${cur === k ? 'font-weight:800' : 'font-weight:500'}" href="${mk(k)}">${l}</a>`).join('')}</div>`;
-    const ctl = sel([['week', 'Weekly'], ['month', 'Monthly']], gran, k => href({ seg: 'leads', g: k }));
+    const ctl = sel([['week', 'Weekly'], ['month', 'Monthly']], gran, k => href({ seg: B2 ? 'leadsb2b' : 'leads', g: k }));
     // Search Console traffic (all queries: leads come from branded + non-branded visits)
     const brx = brxOf(A), src = window.CW_SOURCE, live = src && src.kind === 'api' && src.gsc;
     const T = live ? (gran === 'month' ? ensureTrend(500, 500000, false, brx) : ensureTrend(126, 200000, false, brx)) : null;
@@ -634,18 +634,18 @@
     const have = new Set(rows.map(r => r.p));
     clk.forEach((c, p) => { if (!have.has(p) && segOf(p) && sum(c) > 0) rows.push({ p, kind: 'Employers', sg: segOf(p), sec: sectionOf(p), off: 0, camp: 0, non: 0, la: new Array(N).fill(0), ca: c, leads: 0, clicks: sum(c), w: new Array(NW).fill(0), l28: 0, p28: 0, c28: clk28.get(p) || 0, cp28: clkP28.get(p) || 0, hasG: true }); });
     rows.forEach(r => { r.per1k = r.clicks ? r.leads / r.clicks * 1000 : null; r.chg = r.l28 - r.p28; r.verdict = r.l28 >= 2 || (r.leads >= 8 && r.l28 >= 1) ? 'Working: bringing leads' : (r.p28 >= 2 && r.l28 === 0) ? 'Lost momentum' : (gOk && r.l28 === 0 && r.leads <= 2 && r.c28 >= 60) ? 'Traffic, no leads: fix CTA / intent' : (gOk && r.l28 >= 1 && r.c28 < 20) ? 'Leads, little SEO traffic: protect + expand' : r.leads === 0 ? 'No leads yet' : 'Watch'; });
-    const emp = rows.filter(r => r.kind === 'Employers' && (sc === 'all' || r.sg === sc)).sort((a, b) => b.l28 - a.l28 || b.leads - a.leads || b.c28 - a.c28);
+    const emp = rows.filter(r => r.kind === 'Employers' && (B2 ? r.sg === 'b2b' : (sc === 'all' || r.sg === sc))).sort((a, b) => b.l28 - a.l28 || b.leads - a.leads || b.c28 - a.c28);
     const other = rows.filter(r => r.kind !== 'Employers').sort((a, b) => b.leads - a.leads);
     // overall bars
     const tot = gran === 'month' ? L.allM : L.allW, TY = gran === 'month' ? L.typeM : L.typeW;
     const l28 = sum(L.allW.slice(NW - 4)), p28 = sum(L.allW.slice(NW - 8, NW - 4)), TT = L.total;
-    const kpi = [['Organic leads, last 28d', fmtN(l28) + dl(l28, p28, 'n')], ['All-time organic leads', fmtN(TT.t)], ['Official email (all-time)', fmtN(TT.off) + ' (' + Math.round(TT.off / TT.t * 100) + '%)'], ['Campus', fmtN(TT.camp) + ' (' + Math.round(TT.camp / TT.t * 100) + '%)'], ['Non-official', fmtN(TT.non) + ' (' + Math.round(TT.non / TT.t * 100) + '%)']];
+    const kpi = [['Organic leads, last 28d', fmtN(l28) + dl(l28, p28, 'n')], [B2 ? 'Organic leads in sheet' : 'All-time organic leads', fmtN(TT.t)], [B2 ? 'Official email' : 'Official email (all-time)', fmtN(TT.off) + ' (' + Math.round(TT.off / TT.t * 100) + '%)'], ['Campus', fmtN(TT.camp) + ' (' + Math.round(TT.camp / TT.t * 100) + '%)'], ['Non-official', fmtN(TT.non) + ' (' + Math.round(TT.non / TT.t * 100) + '%)']];
     const empClk = a => a.reduce((x, r) => x + (r.kind === 'Employers' ? r.ca[a.i] : 0), 0);
     const clkTot = Array.from({ length: N }, (_, i) => emp.reduce((x, r) => x + (r.ca[i] || 0), 0));
     const leadsEmp = Array.from({ length: N }, (_, i) => emp.reduce((x, r) => x + (r.la[i] || 0), 0));
     const lt = (title, vals, color) => `<h3 style="margin:14px 0 4px">${title}</h3>${barsHtml(vals, labs, color, fmtN)}`;
     const bars = lt('All organic leads', tot, '#34a853') + lt('Official-email leads (company domains)', TY.off, '#188038') + lt('Campus leads', TY.camp, '#f29900') + lt('Non-official leads (gmail etc.)', TY.non, '#9aa0a6') +
-      (gOk ? lt('Search Console clicks, /employers/ pages in this scope', clkTot, '#4285f4') + lt('Leads from /employers/ pages in this scope', leadsEmp, '#1fa059') : '');
+      (L.sources ? Object.entries(L.sources).map(([n, v]) => lt('Leads by source: ' + n, gran === 'month' ? v.m : v.w, '#6b7280')).join('') : '') + (gOk ? lt('Search Console clicks, /employers/ pages in this scope', clkTot, '#4285f4') + lt('Leads from /employers/ pages in this scope', leadsEmp, '#1fa059') : '');
     // tables
     const url = { k: 'p', l: 'Landing page', cls: 'q', f: r => `<a href="https://unstop.com${esc(r.p)}" target="_blank" rel="noopener nofollow">${esc(r.p)}</a>`, csv: r => r.p };
     const num = (k, l) => ({ k, l, r: 1, f: r => fmtN(r[k] || 0), csv: r => r[k] || 0 });
@@ -669,8 +669,7 @@
     return { html, mount() { draw(['ldt', 'ldl', 'ldc', 'lds', 'ldo']); } };
   }
 
-  function leadsB2B() { return { html: empty('B2B leads data is loading into this tool.'), mount() { } }; }
-  const bsw = () => `<div class="ss-tabs" style="margin:0 0 8px"><span style="align-self:center;font-size:13px;opacity:.7;margin-right:4px">Traffic:</span>${[['nb', 'Non-branded'], ['all', 'Overall'], ['br', 'Branded']].map(([k, l]) => `<a class="${curB() === k ? 'on' : ''}" style="${curB() === k ? 'font-weight:800' : 'font-weight:500'}" href="${href(Object.assign({}, Object.fromEntries(fp()), { b: k }))}">${l}</a>`).join('')}</div>`;
+    const bsw = () => `<div class="ss-tabs" style="margin:0 0 8px"><span style="align-self:center;font-size:13px;opacity:.7;margin-right:4px">Traffic:</span>${[['nb', 'Non-branded'], ['all', 'Overall'], ['br', 'Branded']].map(([k, l]) => `<a class="${curB() === k ? 'on' : ''}" style="${curB() === k ? 'font-weight:800' : 'font-weight:500'}" href="${href(Object.assign({}, Object.fromEntries(fp()), { b: k }))}">${l}</a>`).join('')}</div>`;
 
   // ── grouped sidebar ──
 
@@ -710,7 +709,7 @@
     const intro = bsw() + head('Site Sections', 'The /employers/ inventory by product section: Overall = B2B + B2E, with no URL counted twice. Dates follow the picker at the top.');
     if (seg !== 'trends' && seg !== 'genai' && seg !== 'leads' && seg !== 'leadsb2b' && L0 && L0.status === 'loading') return { html: intro + tabs + empty('Loading employer queries and the previous period from Search Console (up to 100k rows, can take a minute)...'), mount() { } };
     const warn = L0 && L0.status === 'error' ? empty('Could not load employer queries from Search Console (' + L0.err + '). Showing only what the main report already loaded.') : '';
-    if (seg === 'leadsb2b') { const r = leadsB2B(); return { html: intro + tabs + r.html, mount: r.mount }; }
+    if (seg === 'leadsb2b') { const r = leadsView(A, D, 'b2b'); return { html: intro + tabs + r.html, mount: r.mount }; }
     if (seg === 'leads') { const r = leadsView(A, D); return { html: intro + tabs + r.html, mount: r.mount }; }
     if (seg === 'genai') { const r = genai(); return { html: intro + tabs + r.html, mount: r.mount }; }
     if (seg === 'trends') { const r = trends(P, A); return { html: intro + tabs + warn + r.html, mount() { } }; }
