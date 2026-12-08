@@ -45,7 +45,8 @@
   const fp = () => { const h = location.hash, i = h.indexOf('?'); return new URLSearchParams(i >= 0 ? h.slice(i + 1) : ''); };
   const brxOf = A => { let x = ''; try { x = (A && A.brandRx && A.brandRx.source) || ''; } catch (e) { } x = x.replace(/\(\?[a-z]*:/g, '(').replace(/\\b/g, ''); return x && x !== '(?:)' && x !== '()' ? x : 'unstop'; };
   const curB = () => { const b = fp().get('b'); return ['nb', 'all', 'br'].includes(b) ? b : 'nb'; };
-  const href = o => '#sitesec?' + new URLSearchParams(Object.entries(Object.assign({ b: curB() }, o)).filter(([, v]) => v)).toString();
+  const curSc = () => { let v = fp().get('sc'); if (!['all', 'b2b', 'b2e'].includes(v)) { try { v = localStorage.getItem('un:scope'); } catch (e) { v = null; } } return ['all', 'b2b', 'b2e'].includes(v) ? v : 'all'; };
+  const href = o => '#sitesec?' + new URLSearchParams(Object.entries(Object.assign({ b: curB(), sc: curSc() }, o)).filter(([, v]) => v)).toString();
   const SEGS = [['all', 'Overall'], ['b2b', 'B2B SEO'], ['b2e', 'B2E SEO'], ['trends', 'Weekly / Monthly'], ['genai', 'Gen AI / AEO'], ['deep', 'Deep Dive']];
 
   function css() {
@@ -520,9 +521,9 @@
     return st;
   }
   function trends(P, A0) {
-    const dseg = ['all', 'b2b', 'b2e'].includes(P.get('d')) ? P.get('d') : 'all', gran = P.get('g') === 'month' ? 'month' : 'week';
+    const dseg = curSc(), gran = P.get('g') === 'month' ? 'month' : 'week';
     const pill = (arr, cur, mk) => `<div class="ss-tabs" style="margin:6px 0">${arr.map(([k, l]) => `<a class="${cur === k ? 'on' : ''}" style="${cur === k ? 'font-weight:800' : 'font-weight:500'}" href="${mk(k)}">${l}</a>`).join('')}</div>`;
-    const sel = `<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center">${pill([['all', 'Overall'], ['b2b', 'B2B'], ['b2e', 'B2E']], dseg, k => href({ seg: 'trends', d: k, g: gran, b: P.get('b') }))}${pill([['week', 'Weekly'], ['month', 'Monthly']], gran, k => href({ seg: 'trends', d: dseg, g: k, b: P.get('b') }))}}</div>`;
+    const sel = `<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center">${pill([['week', 'Weekly'], ['month', 'Monthly']], gran, k => href({ seg: 'trends', d: dseg, g: k, b: P.get('b') }))}</div>`;
     const bv = ['nb', 'all', 'br'].includes(P.get('b')) ? P.get('b') : 'nb';
     const brx = brxOf(A0);
     const gT = nb => gran === 'month' ? ensureTrend(490, 500000, nb, brx) : ensureTrend(119, 200000, nb, brx);
@@ -599,31 +600,40 @@
   const bsw = () => `<div class="ss-tabs" style="margin:0 0 8px"><span style="align-self:center;font-size:13px;opacity:.7;margin-right:4px">Traffic:</span>${[['nb', 'Non-branded'], ['all', 'Overall'], ['br', 'Branded']].map(([k, l]) => `<a class="${curB() === k ? 'on' : ''}" style="${curB() === k ? 'font-weight:800' : 'font-weight:500'}" href="${href(Object.assign({}, Object.fromEntries(fp()), { b: k }))}">${l}</a>`).join('')}</div>`;
 
   // ── grouped sidebar ──
+
+  function buildScope() {
+    const box = document.getElementById('ss-scope'); if (!box) return;
+    if (!document.getElementById('ss-scope-css')) { const st = document.createElement('style'); st.id = 'ss-scope-css'; st.textContent = '#ss-scope{display:inline-flex;gap:2px;padding:3px;border:1px solid #d5dbe3;border-radius:999px;background:#fff;margin-right:6px}#ss-scope button{border:0;background:none;padding:6px 14px;border-radius:999px;font-size:14px;font-weight:500;cursor:pointer;color:inherit}#ss-scope button.on{background:#1fa059;color:#fff;font-weight:800}'; document.head.appendChild(st); }
+    const sc = curSc();
+    box.innerHTML = [['all', 'Employers'], ['b2b', 'B2B'], ['b2e', 'B2E']].map(([k, l]) => `<button type="button" data-sc="${k}" class="${sc === k ? 'on' : ''}" title="Whole dashboard follows this scope">${l}</button>`).join('');
+    box.onclick = e => { const b = e.target.closest('[data-sc]'); if (!b) return; const v = b.dataset.sc; try { localStorage.setItem('un:scope', v); } catch (x) { } const P = fp(); P.set('sc', v); P.delete('s'); if (['all', 'b2b', 'b2e'].includes(P.get('seg'))) P.set('seg', v); const nh = '#sitesec?' + P.toString(); if (location.hash === nh) window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = nh; };
+  }
+
   function buildNav() {
     const box = document.getElementById('ss-nav'); if (!box) return;
     if (!document.getElementById('ss-nav-css')) { const st = document.createElement('style'); st.id = 'ss-nav-css'; st.textContent = '#ss-nav .ss-h{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;opacity:.55;margin:14px 12px 4px}#ss-nav a.ss-n{display:block;padding:7px 12px 7px 22px;margin:1px 0;border-radius:8px;font-size:14px;font-weight:500;color:inherit;text-decoration:none;background:none;border:0}#ss-nav a.ss-n:hover{background:#4f46e514}#ss-nav a.ss-n.on{background:#4f46e51f;color:#4338ca;font-weight:800}'; document.head.appendChild(st); }
-    const P = fp(), seg = P.get('seg') || 'all', t = P.get('t') || '', hasS = !!P.get('s');
+    const P = fp(), sc = curSc(), seg0 = P.get('seg') || 'all', seg = ['all', 'b2b', 'b2e'].includes(seg0) ? sc : seg0, t = P.get('t') || '', hasS = !!P.get('s');
     const SEGT = [['', 'Sections'], ['priority', 'What to do first'], ['queries', 'Search queries'], ['questions', 'Questions & FAQs'], ['rankings', 'Keyword rankings'], ['pages', 'Landing pages'], ['opps', 'SEO opportunities']];
     const lk = (label, o, on) => `<a class="ss-n ${on ? 'on' : ''}" data-view="sitesec" href="${href(o)}">${label}</a>`;
     const grp = (title, sg) => `<div class="ss-h">${title}</div>` + SEGT.map(([k, l]) => lk(l, { seg: sg, t: k }, seg === sg && !hasS && (t === k || (k === '' && (t === '' || t === 'overview'))))).join('');
-    box.innerHTML = `<div class="ss-h" style="margin-top:4px">Site Sections</div>` + lk('Overall', { seg: 'all' }, seg === 'all' && !t) + lk('Weekly / Monthly', { seg: 'trends' }, seg === 'trends') + lk('Gen AI / AEO', { seg: 'genai' }, seg === 'genai') + lk('Deep Dive', { seg: 'deep' }, seg === 'deep') + grp('B2B SEO', 'b2b') + grp('B2E SEO', 'b2e');
+    box.innerHTML = `<div class="ss-h" style="margin-top:4px">Reports</div>` + lk('Weekly / Monthly', { seg: 'trends' }, seg === 'trends') + lk('Gen AI / AEO', { seg: 'genai' }, seg === 'genai') + lk('Deep Dive', { seg: 'deep' }, seg === 'deep') + grp(({ all: 'Employers', b2b: 'B2B SEO', b2e: 'B2E SEO' })[sc], sc);
   }
-  window.addEventListener('hashchange', () => setTimeout(buildNav, 0));
-  setTimeout(buildNav, 300); setTimeout(buildNav, 1500);
+  window.addEventListener('hashchange', () => setTimeout(() => { buildNav(); buildScope(); }, 0));
+  setTimeout(() => { buildNav(); buildScope(); }, 300); setTimeout(() => { buildNav(); buildScope(); }, 1500);
 
   V.sitesec = (A, D) => {
-    setTimeout(buildNav, 0);
+    setTimeout(() => { buildNav(); buildScope(); }, 0);
     css();
     Object.keys(TABLES).filter(k => k.startsWith('t-ss')).forEach(k => delete TABLES[k]);
     const L0 = ensureQP(D || (A && A.data) || {});
-    const P = fp(), seg = ['all', 'b2b', 'b2e', 'deep', 'trends', 'genai'].includes(P.get('seg')) ? P.get('seg') : 'all', sec = P.get('s') || '', tab = P.get('t') || 'overview';
-    const tabs = `<div class="ss-tabs">${SEGS.map(([k, l]) => `<a class="${seg === k ? 'on' : ''}" href="${href({ seg: k })}">${l}</a>`).join('')}</div>`;
+    const P = fp(), seg0 = ['all', 'b2b', 'b2e', 'deep', 'trends', 'genai'].includes(P.get('seg')) ? P.get('seg') : 'all', seg = ['all', 'b2b', 'b2e'].includes(seg0) ? curSc() : seg0, sec = P.get('s') || '', tab = P.get('t') || 'overview';
+    const tabs = '';
     const intro = bsw() + head('Site Sections', 'The /employers/ inventory by product section: Overall = B2B + B2E, with no URL counted twice. Dates follow the picker at the top.');
     if (seg !== 'trends' && seg !== 'genai' && L0 && L0.status === 'loading') return { html: intro + tabs + empty('Loading employer queries and the previous period from Search Console (up to 100k rows, can take a minute)...'), mount() { } };
     const warn = L0 && L0.status === 'error' ? empty('Could not load employer queries from Search Console (' + L0.err + '). Showing only what the main report already loaded.') : '';
     if (seg === 'genai') { const r = genai(); return { html: intro + tabs + r.html, mount: r.mount }; }
     if (seg === 'trends') { const r = trends(P, A); return { html: intro + tabs + warn + r.html, mount() { } }; }
-    if (seg === 'deep') { const dseg = ['all', 'b2b', 'b2e'].includes(P.get('d')) ? P.get('d') : 'all'; const r = deep(A, D, dseg, sec); return { html: intro + tabs + warn + r.html, mount: r.mount }; }
+    if (seg === 'deep') { const dseg = curSc(); const r = deep(A, D, dseg, sec); return { html: intro + tabs + warn + r.html, mount: r.mount }; }
     if (sec || ['queries', 'questions', 'rankings', 'priority', 'pages', 'opps'].includes(tab)) { const r = drill(A, D, seg, sec, tab); return { html: bsw() + warn + r.html, mount: r.mount }; }
     const M = model(A, D, seg, '');
     const tot = fin({ clicks: sum(M.pages, 'clicks'), impr: sum(M.pages, 'impr'), pw: M.pages.reduce((a, r) => a + r.pos * r.impr, 0) });
