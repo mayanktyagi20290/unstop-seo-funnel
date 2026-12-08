@@ -294,7 +294,8 @@
   // main queries per landing page (non-branded first), with the full live list one click away
   const colSeg = { k: 'seg', l: 'B2B / B2E', f: r => { const p = pathOnly(r.p || r.path), a = autoSeg(p), o = ovrAll()[nPath(p)], cur = segOf(p); return `<select data-ovr="${esc(nPath(p))}" data-auto="${a || ''}" title="${o ? 'Manual override (auto: ' + String(a).toUpperCase() + ')' : 'Auto classified. Change to override.'}"><option value="b2b" ${cur === 'b2b' ? 'selected' : ''}>B2B</option><option value="b2e" ${cur === 'b2e' ? 'selected' : ''}>B2E</option></select>${o ? ' *' : ''}`; }, csv: r => String(segOf(pathOnly(r.p || r.path)) || '').toUpperCase() };
   const gaCol = (k, l, f) => ({ k: 'ga_' + k, l, r: 1, f: r => { const o = DMP.get(lpNorm(r.p || r.path)); return o ? fmtN(o[k] || 0) : '-'; }, csv: r => { const o = DMP.get(lpNorm(r.p || r.path)); return o ? o[k] || 0 : ''; } });
-  const pageCols = [colPage, colSeg, colSec, C.clicks, colPrev, colChg, C.impr, C.ctr, C.pos,
+  const colProf = { k: 'prof', l: 'Profile', f: r => `<a href="${href({ seg: curSc(), t: 'page', u: nPath(r.p || r.path) })}">Open ▸</a>`, csv: r => '' };
+  const pageCols = [colPage, colProf, colSeg, colSec, C.clicks, colPrev, colChg, C.impr, C.ctr, C.pos,
     { k: 'top', l: 'Main queries (position)', f: r => esc(r.top || '-'), csv: r => r.top },
     { k: 'nq', l: 'All queries', r: 1, f: r => `<a href="#" data-pg="${esc(r.p)}">${r.nq == null ? 'view' : fmtN(r.nq) + ' ▸'}</a>`, csv: r => r.nq == null ? '' : r.nq }, colOpp,
     gaCol('oSess', 'GA4 organic sessions'), gaCol('oClicks', 'Demo clicks'), gaCol('oSubmit', 'Form submissions'), gaCol('oBooking', 'Bookings')];
@@ -394,7 +395,7 @@
     rows.sort((a, b) => b.gain - a.gain); rows.forEach((r, i) => r.rank = i + 1);
     const cols = [{ k: 'sec', l: '#  Section', cls: 'q', f: r => `<span style="opacity:.6;margin-right:8px">${r.rank}</span><b>${esc(r.sec || '-')}</b>`, csv: r => r.sec }, { k: 'action', l: 'Action', f: r => esc(r.action), csv: r => r.action }, { k: 'n', l: 'Keywords', r: 1, f: r => fmtN(r.n), csv: r => r.n }, { k: 'gain', l: 'Est. extra clicks / period', r: 1, f: r => '+' + fmtN(r.gain), csv: r => r.gain }, { k: 'top', l: 'Top queries', f: r => esc(r.top), csv: r => r.top }, { k: 'why', l: 'Why', f: r => esc(r.why), csv: r => r.why }];
     const tot = rows.reduce((a, r) => a + r.gain, 0);
-    return { body: (BV === 'br' ? empty('Actions are always computed on non-branded queries.') : '') + `<p class="hint">Ranked by estimated extra clicks per period (impressions x CTR gap to the normal CTR of the target position; rough estimate, not a forecast). Total on the table: <b>+${fmtN(tot)}</b> clicks. Estimates overlap between actions, so do not add them blindly.</p>` + tbl('pri', cols, rows, 'gain', 'Filter section or action'), ids: ['pri'] };
+    return { body: (BV === 'br' ? empty('Actions are always computed on non-branded queries.') : '') + `<p class="hint">Ranked by estimated extra clicks per period (impressions x CTR gap to the normal CTR of the target position; rough estimate, not a forecast). Total on the table: <b>+${fmtN(tot)}</b> clicks. Estimates overlap between actions, so do not add them blindly.</p>` + tbl('pri', cols, rows, 'gain', 'Filter section or action'), ids: ['pri'], rows, tot };
   }
 
   function drill(A, D, seg, sec, tab) {
@@ -911,6 +912,87 @@
     return { html, mount };
   }
 
+
+  // ── Growth Command Center (home) ──
+  function commandCenter(A, D, seg, M) {
+    const pri = priorityTab(M), O = opportunities(M), nb = M.QA.filter(r => !r.brand);
+    const tot = fin({ clicks: sum(M.pages, 'clicks'), impr: sum(M.pages, 'impr'), pw: M.pages.reduce((a, r) => a + r.pos * r.impr, 0) });
+    const pt = M.hasPrevPages ? fin({ clicks: sum(M.prevPages, 'clicks'), impr: sum(M.prevPages, 'impr'), pw: M.prevPages.reduce((a, r) => a + r.pos * r.impr, 0) }) : null;
+    const cm = (c, p, u) => pt ? dl(c, p, u) : '';
+    const b = n => nb.filter(r => r.pos <= n).length;
+    let gs = 0, gd = 0, gb = 0, gh = false; DMP.forEach((o, p) => { if (inScope(p, seg, '')) { gh = true; gs += o.oSess || 0; gd += o.oClicks || 0; gb += o.oSubmit || 0; } });
+    const nc = '<span title="Needs CRM / lead-stage data, not connected">not connected</span>';
+    const kpi = [['Organic clicks', fmtN(tot.clicks) + cm(tot.clicks, pt && pt.clicks, 'n')], ['Organic impressions', fmtN(tot.impr) + cm(tot.impr, pt && pt.impr, 'n')], ['Avg CTR', tot.ctr.toFixed(1) + '%' + cm(tot.ctr, pt && pt.ctr, 'pct')], ['Avg position', tot.pos.toFixed(1) + cm(tot.pos, pt && pt.pos, 'pos')], ['Organic sessions (GA4)', M.sessions == null ? 'Connect GA4' : fmtN(M.sessions)], ['Unique ranking queries', fmtN(M.QA.length)], ['Top 3 keywords', fmtN(b(3))], ['Top 10 keywords', fmtN(b(10))], ['Top 20 keywords', fmtN(b(20))], ['Demo CTA clicks (organic)', gh ? fmtN(gd) : 'Open Demo intelligence'], ['Demo form submissions (organic)', gh ? fmtN(gb) : 'Open Demo intelligence'], ['Qualified leads / MQL / SQL', nc], ['Organic pipeline / revenue', nc]];
+    // B2B vs B2E
+    const cmp = ['b2b', 'b2e'].map(sg => { const m = model(A, D, sg, ''), t = fin({ clicks: sum(m.pages, 'clicks'), impr: sum(m.pages, 'impr'), pw: m.pages.reduce((a, r) => a + r.pos * r.impr, 0) }), q = m.QA.filter(r => !r.brand); let ss = 0, dc = 0, sb = 0, h = false; DMP.forEach((o, p) => { if (segOf(p) === sg) { h = true; ss += o.oSess || 0; dc += o.oClicks || 0; sb += o.oSubmit || 0; } }); return { seg: sg.toUpperCase(), pages: m.pages.length, clicks: t.clicks, impr: t.impr, ctr: t.ctr, pos: t.pos, t10: q.filter(r => r.pos <= 10).length, ss: h ? ss : null, dc: h ? dc : null, sb: h ? sb : null }; });
+    const cmpT = `<div class="tw"><table class="un-mini"><thead><tr><th>Segment</th><th class="r">Pages</th><th class="r">Clicks</th><th class="r">Impressions</th><th class="r">CTR</th><th class="r">Position</th><th class="r">Top 10 keywords</th><th class="r">GA4 organic sessions</th><th class="r">Demo clicks</th><th class="r">Submissions</th></tr></thead><tbody>${cmp.map(r => `<tr><td><b>${r.seg}</b></td><td class="r">${fmtN(r.pages)}</td><td class="r">${fmtN(r.clicks)}</td><td class="r">${fmtN(r.impr)}</td><td class="r">${r.ctr.toFixed(1)}%</td><td class="r">${r.pos.toFixed(1)}</td><td class="r">${fmtN(r.t10)}</td><td class="r">${r.ss == null ? '-' : fmtN(r.ss)}</td><td class="r">${r.dc == null ? '-' : fmtN(r.dc)}</td><td class="r">${r.sb == null ? '-' : fmtN(r.sb)}</td></tr>`).join('')}</tbody></table></div><p class="hint">GA4 columns fill once Demo intelligence has loaded in this session.</p>`;
+    // executive summary (rule based, every line links to its evidence)
+    const pr = pageRows(M).filter(r => r.chg != null), lose = pr.filter(r => r.chg < 0).sort((a, c) => a.chg - c.chg).slice(0, 3), gain = pr.filter(r => r.chg > 0).sort((a, c) => c.chg - a.chg).slice(0, 3);
+    const nm = r => esc(pathOnly(r.p).replace('/employers', '') || '/employers');
+    const dlt = (a, p) => p ? ((a - p) / p * 100).toFixed(0) + '%' : '';
+    const sign = v => (parseFloat(v) > 0 ? '+' : '') + v;
+    const lk = (t, o) => `<a href="${href(o)}">${t}</a>`;
+    const what = pt ? `Clicks ${fmtN(tot.clicks)} (${sign(dlt(tot.clicks, pt.clicks))} vs previous period), impressions ${fmtN(tot.impr)} (${sign(dlt(tot.impr, pt.impr))}), average position ${tot.pos.toFixed(1)} (was ${pt.pos.toFixed(1)}).` : `Clicks ${fmtN(tot.clicks)}, impressions ${fmtN(tot.impr)}, average position ${tot.pos.toFixed(1)}. No previous period is loaded, so no change is shown.`;
+    const why = (lose.length ? 'Biggest losers: ' + lose.map(r => nm(r) + ' (' + fmtN(r.chg) + ')').join(', ') + '. ' : '') + (gain.length ? 'Biggest gainers: ' + gain.map(r => nm(r) + ' (+' + fmtN(r.chg) + ')').join(', ') + '. ' : '') + (O.declining.length ? O.declining.length + ' non-brand queries lost clicks. ' : '') + (!lose.length && !gain.length ? 'Page-level change needs the previous period.' : '');
+    const top = pri.rows.slice(0, 3), noDemo = []; DMP.forEach((o, p) => { if (inScope(p, seg, '') && (o.oSess || 0) >= 100 && !(o.oClicks || 0)) noDemo.push(p); });
+    const impact = `Estimated +${fmtN(pri.tot || 0)} clicks per period on the action list (rough, overlapping). ${gh ? noDemo.length + ' pages have 100+ organic sessions and zero demo clicks.' : 'Demo impact needs GA4 (open Demo intelligence once).'}`;
+    const big = top[0] ? `${esc(top[0].sec || '-')}: ${esc(top[0].action)} (+${fmtN(top[0].gain)} est. clicks, ${fmtN(top[0].n)} keywords).` : 'No ranked actions in the loaded data.';
+    const next = top.length ? '<ol style="margin:4px 0 0 18px;padding:0">' + top.map(r => `<li>${esc(r.sec || '-')}: ${esc(r.action)} (+${fmtN(r.gain)})</li>`).join('') + '</ol>' : 'Nothing ranked yet.';
+    const sm = [['What happened?', what, lk('Evidence: landing pages', { seg, t: 'pages' })], ['Why did it happen?', why, lk('Evidence: search queries', { seg, t: 'queries' })], ['What is the business impact?', impact, lk('Evidence: demo intelligence', { seg, t: 'demo' })], ['Where is the biggest opportunity?', big, lk('Evidence: what to do first', { seg, t: 'priority' })], ['What should be done next?', next, lk('Evidence: SEO opportunities', { seg, t: 'opps' })]];
+    const summary = sm.map(([q, a, e]) => `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><b>${q}</b><div>${a}</div><small>${e}</small></div>`).join('');
+    const topOpp = `<div class="tw"><table class="un-mini"><thead><tr><th>#</th><th>Section</th><th>Action</th><th class="r">Keywords</th><th class="r">Est. extra clicks</th></tr></thead><tbody>${pri.rows.slice(0, 10).map((r, i) => `<tr><td>${i + 1}</td><td><b>${esc(r.sec || '-')}</b></td><td>${esc(r.action)}</td><td class="r">${fmtN(r.n)}</td><td class="r">+${fmtN(r.gain)}</td></tr>`).join('')}</tbody></table></div><p class="hint">Top 10 recommended actions and top 10 opportunities are the same ranked list: estimated extra clicks (impressions x CTR gap). ${lk('Open the full list', { seg, t: 'priority' })}</p>`;
+    const com = nb.filter(r => r.stage === 'BOFU').sort((a, c) => c.impr - a.impr).slice(0, 10);
+    const html = `<div class="ss-kpi">${kpi.map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>` +
+      acc(true, 'target', 'indigo', 'Executive summary', 'Generated from the loaded data; each answer links to its evidence.', '5 answers', summary) +
+      acc(true, 'target', 'green', 'B2B vs B2E', 'Same definitions for both segments.', '2 segments', cmpT) +
+      acc(true, 'target', 'orange', 'Top 10 opportunities and actions', 'Ranked by estimated extra clicks.', Math.min(10, pri.rows.length) + ' items', pri.rows.length ? topOpp : empty('No ranked actions in the loaded data.')) +
+      acc(false, 'target', 'indigo', 'Top commercial queries', 'Non-branded queries with buying intent (BOFU), by impressions.', com.length + ' queries', com.length ? tbl('cc1', colsQ, com, 'impr') : empty('No commercial queries in the loaded data.'));
+    return { html, ids: com.length ? ['cc1'] : [] };
+  }
+
+  // ── Page Intelligence profile ──
+  const PP_TABS = [['overview', 'Overview'], ['queries', 'Search queries'], ['questions', 'Questions & FAQs'], ['intent', 'Search intent'], ['rankings', 'Keyword rankings'], ['trend', 'Traffic trends'], ['funnel', 'Conversion funnel'], ['recs', 'Recommendations'], ['more', 'Other modules']];
+  function pageProfile(A, D, seg, P) {
+    const u = P.get('u') || '', pt = P.get('pt') || 'overview', M = model(A, D, 'all', '');
+    const row = pageRows(M).find(r => nPath(r.p) === u);
+    const back = `<p style="margin:0 0 6px"><a href="${href({ seg, t: 'pages' })}">← All landing pages</a></p>`;
+    if (!row) return { html: back + empty('This page is not in the loaded Search Console data for the selected dates: ' + esc(u)), mount() { } };
+    const tabs = `<div class="ss-tabs">${PP_TABS.map(([k, l]) => `<a class="${pt === k ? 'on' : ''}" href="${href({ seg, t: 'page', u, pt: k })}">${l}</a>`).join('')}</div>`;
+    const head = `<h2 style="margin:6px 0">${esc(pathOnly(row.p))} <small style="font-weight:500">${esc(String(segOf(pathOnly(row.p)) || '').toUpperCase())} · ${esc(row.sec || '')}</small></h2>`;
+    const mount = async () => {
+      const box = document.getElementById('ss-pp'); if (!box) return;
+      const src = window.CW_SOURCE; let rows = null, live = false;
+      if (src && src.pageQueries && src.start && src.end) { try { rows = await src.pageQueries(row.p, src.start, src.end); live = true; } catch (e) { rows = null; } }
+      if (!rows) rows = M.qp.filter(r => r.p === row.p).map(r => ({ q: r.q, clicks: r.clicks, impr: r.impr, pos: r.pos }));
+      rows = rows.map(r => ({ ...r, ctr: r.impr ? r.clicks / r.impr * 100 : 0, brand: M.A.isBrand ? M.A.isBrand(r.q) : false, stage: stageOf(r.q), isQ: Q_RX.test(r.q) })).sort((x, y) => y.impr - x.impr);
+      const nbq = rows.filter(r => !r.brand), qt = (L, n) => `<div class="tw"><table class="un-mini"><thead><tr><th>Query</th><th class="r">Clicks</th><th class="r">Impressions</th><th class="r">CTR</th><th class="r">Position</th><th>Funnel</th></tr></thead><tbody>${L.slice(0, n || 300).map(r => `<tr><td style="white-space:normal;min-width:240px">${esc(r.q)}</td><td class="r">${fmtN(r.clicks)}</td><td class="r">${fmtN(r.impr)}</td><td class="r">${r.ctr.toFixed(1)}%</td><td class="r">${(+r.pos).toFixed(1)}</td><td>${r.stage}</td></tr>`).join('')}</tbody></table></div>`;
+      const note = `<p class="meta">${nbq.length} non-branded queries${live ? ' from Search Console for the selected dates (up to 500 by impressions)' : ' from the loaded data'}; ${rows.length - nbq.length} branded left out.</p>`;
+      const ga = DMP.get(lpNorm(row.p));
+      let h = '';
+      if (pt === 'overview') {
+        const prim = nbq.slice().sort((a, c) => c.clicks - a.clicks || c.impr - a.impr)[0];
+        h = `<div class="ss-kpi">${[['Clicks', fmtN(row.clicks)], ['Previous clicks', row.prevClicks == null ? '-' : fmtN(row.prevClicks)], ['Impressions', fmtN(row.impr)], ['CTR', (row.ctr != null ? (+row.ctr).toFixed(1) : (row.impr ? row.clicks / row.impr * 100 : 0).toFixed(1)) + '%'], ['Position', (+row.pos).toFixed(1)], ['GA4 organic sessions', ga ? fmtN(ga.oSess) : '-'], ['Demo clicks', ga ? fmtN(ga.oClicks) : '-'], ['Form submissions', ga ? fmtN(ga.oSubmit) : '-']].map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>${note}<p><b>Primary keyword (by clicks):</b> ${prim ? esc(prim.q) + ' (position ' + (+prim.pos).toFixed(1) + ', ' + fmtN(prim.clicks) + ' clicks)' : 'none in the loaded data'}</p><h3>Top queries</h3>${qt(nbq, 15)}${ga ? '' : '<p class="hint">GA4 and demo numbers appear after opening Conversion &amp; Lead Intelligence &gt; Demo intelligence once in this session.</p>'}`;
+      } else if (pt === 'queries') h = note + qt(nbq);
+      else if (pt === 'questions') { const q = nbq.filter(r => r.isQ); h = note + (q.length ? qt(q) : empty('No question-style queries for this page in the loaded data.')); }
+      else if (pt === 'intent') { const m = {}; nbq.forEach(r => { const o = m[r.stage] = m[r.stage] || { n: 0, impr: 0, clicks: 0 }; o.n++; o.impr += r.impr; o.clicks += r.clicks; }); h = note + `<div class="tw"><table class="un-mini"><thead><tr><th>Funnel stage (from query wording)</th><th class="r">Queries</th><th class="r">Impressions</th><th class="r">Clicks</th></tr></thead><tbody>${Object.entries(m).map(([k, o]) => `<tr><td><b>${esc(k)}</b></td><td class="r">${fmtN(o.n)}</td><td class="r">${fmtN(o.impr)}</td><td class="r">${fmtN(o.clicks)}</td></tr>`).join('')}</tbody></table></div><p class="hint">Intent is inferred from the words in each query (TOFU / MOFU / BOFU), not from Google.</p>`; }
+      else if (pt === 'rankings') { const bk = [['1-3', 1, 3], ['4-10', 3, 10], ['11-20', 10, 20], ['21-50', 20, 50], ['51-100', 50, 100]]; h = note + `<div class="ss-kpi">${bk.map(([l, a, c]) => `<div><span>Position ${l}</span><b>${fmtN(nbq.filter(r => r.pos > a - (a === 1 ? 1 : 0) && r.pos <= c).length)}</b></div>`).join('')}</div><h3>Close to page one (positions 4-20)</h3>${qt(nbq.filter(r => r.pos > 3 && r.pos <= 20), 50)}`; }
+      else if (pt === 'trend') { h = '<p>Loading weekly trend...</p>'; box.innerHTML = h; const t = await pageTrend(row.p, M.A).catch(() => ''); box.innerHTML = t || empty('Weekly trend needs live Search Console.'); return; }
+      else if (pt === 'funnel') { h = ga ? `<div class="ss-kpi"><div><span>GA4 organic sessions</span><b>${fmtN(ga.oSess)}</b></div><div><span>Demo clicks</span><b>${fmtN(ga.oClicks)}</b><small>${ga.oSess ? (ga.oSClicks / ga.oSess * 100).toFixed(2) + '% of sessions' : ''}</small></div><div><span>Form submissions</span><b>${fmtN(ga.oSubmit)}</b><small>${ga.oClicks ? (ga.oSubmit / ga.oClicks * 100).toFixed(0) + '% of clicks' : ''}</small></div><div><span>Bookings</span><b>${fmtN(ga.oBooking)}</b></div><div><span>Qualified leads, MQL, SQL</span><b>not connected</b></div></div><p class="hint">Where users drop off: compare each step with the one before. A demo click is not a booking.</p>` : empty('Open Conversion & Lead Intelligence > Demo intelligence once so GA4 is loaded, then come back.'); }
+      else if (pt === 'recs') {
+        const R = [], ex = p => M.exp(p) || 0;
+        nbq.filter(r => r.pos > 3 && r.pos <= 10 && r.impr >= 30).slice(0, 5).forEach(r => R.push(['Push to top 3', `"${r.q}" is at position ${(+r.pos).toFixed(1)} with ${fmtN(r.impr)} impressions`, 'Strengthen the section that answers it, add internal links with that anchor.']));
+        nbq.filter(r => r.pos > 10 && r.pos <= 20 && r.impr >= 30).slice(0, 3).forEach(r => R.push(['Move to page 1', `"${r.q}" is at position ${(+r.pos).toFixed(1)}`, 'Add or expand a section for this query.']));
+        nbq.filter(r => r.pos <= 10 && r.impr >= 100 && r.ctr < Math.max(0.5, ex(r.pos) * 0.6)).slice(0, 3).forEach(r => R.push(['Fix title / meta', `"${r.q}": CTR ${r.ctr.toFixed(1)}% at position ${(+r.pos).toFixed(1)} (normal about ${ex(r.pos).toFixed(1)}%)`, 'Rewrite the title and description around this query.']));
+        nbq.filter(r => r.isQ && r.pos > 5).slice(0, 3).forEach(r => R.push(['Add FAQ', `Question "${r.q}" ranks at ${(+r.pos).toFixed(1)}`, 'Add a short direct answer under a matching heading and FAQ schema.']));
+        if (ga && ga.oSess >= 100 && !ga.oClicks) R.push(['Add a demo CTA', `${fmtN(ga.oSess)} organic sessions and zero demo clicks`, 'Add a visible demo CTA near the top and after the first section.']);
+        if (ga && ga.oClicks >= 5 && ga.oSubmit / ga.oClicks < 0.2) R.push(['Fix the demo form', `${ga.oClicks} demo clicks but ${ga.oSubmit} submissions`, 'Shorten the form, check mobile and form errors.']);
+        h = R.length ? `<div class="tw"><table class="un-mini"><thead><tr><th>Action</th><th>Evidence</th><th>What to do</th></tr></thead><tbody>${R.map(r => `<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('')}</tbody></table></div>` : empty('No rule-based recommendations for this page in the loaded data.');
+      } else h = `<div class="panel"><div class="panel-b"><p>These profile tabs need data sources that are not connected yet, so nothing is shown instead of invented numbers:</p><ul><li><b>AEO &amp; GEO:</b> per-page AI-search data (the Gen AI / AEO report has it by page; page-level link coming)</li><li><b>Technical SEO:</b> crawl, indexing and Core Web Vitals source</li><li><b>Content analysis, Internal links:</b> page crawl</li><li><b>Competitors:</b> rank-tracking / competitor source</li><li><b>Lead quality:</b> CRM lead stages (qualified, MQL, SQL)</li><li><b>Experiment history:</b> daily snapshot store</li></ul></div></div>`;
+      box.innerHTML = h;
+    };
+    return { html: back + head + tabs + '<div id="ss-pp"><p>Loading page data...</p></div>', mount };
+  }
+
   const bsw = () => `<div class="ss-tabs" style="margin:0 0 8px"><span style="align-self:center;font-size:13px;opacity:.7;margin-right:4px">Traffic:</span>${[['nb', 'Non-branded'], ['all', 'Overall'], ['br', 'Branded']].map(([k, l]) => `<a class="${curB() === k ? 'on' : ''}" style="${curB() === k ? 'font-weight:800' : 'font-weight:500'}" href="${href(Object.assign({}, Object.fromEntries(fp()), { b: k }))}">${l}</a>`).join('')}</div>`;
 
   // ── grouped sidebar ──
@@ -980,6 +1062,7 @@
     if (seg === 'genai') { const r = genai(); return { html: intro + tabs + r.html, mount: r.mount }; }
     if (seg === 'trends') { const r = trends(P, A); return { html: intro + tabs + warn + r.html, mount() { } }; }
     if (seg === 'deep') { const dseg = curSc(); const r = deep(A, D, dseg, sec); return { html: intro + tabs + warn + r.html, mount: r.mount }; }
+    if (sec || tab === 'page') { const r = pageProfile(A, D, seg, P); return { html: bsw() + warn + r.html, mount: r.mount }; }
     if (sec || ['queries', 'questions', 'rankings', 'priority', 'pages', 'opps', 'demo'].includes(tab)) { const r = drill(A, D, seg, sec, tab); return { html: bsw() + warn + r.html, mount: r.mount }; }
     const M = model(A, D, seg, '');
     const tot = fin({ clicks: sum(M.pages, 'clicks'), impr: sum(M.pages, 'impr'), pw: M.pages.reduce((a, r) => a + r.pos * r.impr, 0) });
@@ -987,6 +1070,7 @@
     const cm = (c, p, u) => pt ? dl(c, p, u) : '';
     const kpi = [['Clicks', fmtN(tot.clicks) + cm(tot.clicks, pt && pt.clicks, 'n')], ['Impressions', fmtN(tot.impr) + cm(tot.impr, pt && pt.impr, 'n')], ['CTR', tot.ctr.toFixed(1) + '%' + cm(tot.ctr, pt && pt.ctr, 'pct')], ['Avg position', tot.pos.toFixed(1) + cm(tot.pos, pt && pt.pos, 'pos')], ['Pages', fmtN(M.pages.length)]];
     const sub = seg === 'deep' ? '' : `<div class="ss-tabs">${[['', 'Sections'], ['priority', 'What to do first'], ['queries', 'Search Queries'], ['questions', 'Questions & FAQs'], ['rankings', 'Keyword rankings']].map(([t, l]) => `<a class="${t === '' ? 'on' : ''}" href="${href({ seg, t })}">${l}</a>`).join('')}</div>`;
-    return { html: intro + tabs + warn + `<div class="ss-kpi">${kpi.map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>` + (M.pages.length ? '' : empty('No /employers/ pages found in the loaded Search Console data for this range.')) + gridHtml(M, seg), mount() { } };
+    const cc = commandCenter(A, D, seg, M);
+    return { html: intro + tabs + warn + cc.html + (M.pages.length ? '' : empty('No /employers/ pages found in the loaded Search Console data for this range.')) + '<h3 style="margin:18px 0 6px">Sections</h3>' + gridHtml(M, seg), mount() { draw(cc.ids); } };
   };
 })();
