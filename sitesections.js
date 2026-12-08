@@ -11,7 +11,11 @@
   const B2B_RX = /^\/employers\/(free-job-posting-site-in-.*|hire-.*|ai-sourcing-agent\/jobs-internships-listings-jobboard)\/?$/i;
   const pathOnly = u => String(u || '').replace(/^https?:\/\/[^/]+/i, '').split(/[?#]/)[0] || '/';
   const isEmp = p => /^\/employers(\/|$)/i.test(p);
-  const segOf = p => !isEmp(p) ? null : B2B_RX.test(p) ? 'b2b' : 'b2e';
+  // manual overrides (path -> 'b2b' | 'b2e'), kept in this browser; normalised: lower case, no query, no trailing slash
+  const nPath = p => (pathOnly(p).toLowerCase().replace(/\/+$/, '')) || '/';
+  const ovrAll = () => { try { return JSON.parse(localStorage.getItem('un:seg-ovr') || '{}') || {}; } catch (e) { return {}; } };
+  const autoSeg = p => !isEmp(p) ? null : B2B_RX.test(p) ? 'b2b' : 'b2e';
+  const segOf = p => { if (!isEmp(p)) return null; const o = ovrAll()[nPath(p)]; return o === 'b2b' || o === 'b2e' ? o : autoSeg(p); };
   const SLUG = {
     'hiring-talent-platform': 'Hiring Talent Platform', 'employer-branding': 'Employer Branding', 'brand-and-advertise': 'Brand & Advertise',
     'campus-hiring': 'Campus Hiring', 'lateral-hiring': 'Lateral Hiring', 'virtual-hiring': 'Virtual Hiring',
@@ -288,9 +292,12 @@
 
 
   // main queries per landing page (non-branded first), with the full live list one click away
-  const pageCols = [colPage, colSec, C.clicks, colPrev, colChg, C.impr, C.ctr, C.pos,
+  const colSeg = { k: 'seg', l: 'B2B / B2E', f: r => { const p = pathOnly(r.p || r.path), a = autoSeg(p), o = ovrAll()[nPath(p)], cur = segOf(p); return `<select data-ovr="${esc(nPath(p))}" data-auto="${a || ''}" title="${o ? 'Manual override (auto: ' + String(a).toUpperCase() + ')' : 'Auto classified. Change to override.'}"><option value="b2b" ${cur === 'b2b' ? 'selected' : ''}>B2B</option><option value="b2e" ${cur === 'b2e' ? 'selected' : ''}>B2E</option></select>${o ? ' *' : ''}`; }, csv: r => String(segOf(pathOnly(r.p || r.path)) || '').toUpperCase() };
+  const gaCol = (k, l, f) => ({ k: 'ga_' + k, l, r: 1, f: r => { const o = DMP.get(lpNorm(r.p || r.path)); return o ? fmtN(o[k] || 0) : '-'; }, csv: r => { const o = DMP.get(lpNorm(r.p || r.path)); return o ? o[k] || 0 : ''; } });
+  const pageCols = [colPage, colSeg, colSec, C.clicks, colPrev, colChg, C.impr, C.ctr, C.pos,
     { k: 'top', l: 'Main queries (position)', f: r => esc(r.top || '-'), csv: r => r.top },
-    { k: 'nq', l: 'All queries', r: 1, f: r => `<a href="#" data-pg="${esc(r.p)}">${r.nq == null ? 'view' : fmtN(r.nq) + ' ▸'}</a>`, csv: r => r.nq == null ? '' : r.nq }, colOpp];
+    { k: 'nq', l: 'All queries', r: 1, f: r => `<a href="#" data-pg="${esc(r.p)}">${r.nq == null ? 'view' : fmtN(r.nq) + ' ▸'}</a>`, csv: r => r.nq == null ? '' : r.nq }, colOpp,
+    gaCol('oSess', 'GA4 organic sessions'), gaCol('oClicks', 'Demo clicks'), gaCol('oSubmit', 'Form submissions'), gaCol('oBooking', 'Bookings')];
   function pageRows(M) {
     const pq = new Map(); M.QA.forEach(q => q.pages.forEach(p => { const a = pq.get(p.p) || []; a.push({ q: q.q, impr: p.impr, clicks: p.clicks, pos: p.pos, brand: q.brand }); pq.set(p.p, a); }));
     return M.pages.map(r => {
@@ -675,6 +682,7 @@
   
   // ── Demo conversion intelligence (GA4 Data API, user's own OAuth token in the browser; nothing is stored server-side or in the code) ──
   const DM = { disc: new Map(), data: new Map() };
+  var DMP = new Map(); // normalised path -> organic GA4/demo totals, filled when the Demo intelligence tab has loaded
   const demoKey = (pid, a, b) => [pid, a, b].join('|');
   const ROLES = [['click', 'Demo CTA click'], ['submit', 'Demo form submission'], ['booking', 'Successful demo booking'], ['contact', 'Contact sales enquiry']];
   const mapKey = pid => 'un:demo-map:' + pid;
@@ -781,6 +789,7 @@
     const num = (k, l, ok) => ({ k, l, r: 1, f: r => ok === false ? '-' : fmtN(r[k] || 0), csv: r => r[k] || 0 });
     const pc = [url, colSec, num('oSess', 'Organic sessions'), num('oClicks', 'Demo clicks', has.click), { k: 'ctr', l: 'Demo CTR', r: 1, f: r => has.click ? r.ctr.toFixed(2) + '%' : '-', csv: r => r.ctr.toFixed(2) }, num('oSubmit', 'Form submissions', has.submit), num('oBooking', 'Bookings', has.booking), num('oContact', 'Contact', has.contact)];
     const gc = [url, num('gcl', 'GSC clicks'), num('gim', 'GSC impressions'), { k: 'gpos', l: 'GSC position', r: 1, f: r => r.gpos ? r.gpos.toFixed(1) : '-', csv: r => r.gpos ? r.gpos.toFixed(1) : '' }, num('oSess', 'GA4 organic sessions'), { k: 'eng', l: 'GA4 engagement rate', r: 1, f: r => r.eng == null || !hasEng ? '-' : (r.eng * 100).toFixed(0) + '%', csv: r => r.eng == null ? '' : (r.eng * 100).toFixed(0) }, num('oClicks', 'Demo clicks', has.click), num('oSubmit', 'Demo submissions', has.submit)];
+    DMP = new Map(pages.map(r => [r.p, r]));
     const pRows = pages.filter(r => r.oSess || r.oClicks || r.gim).sort((a, b) => b.oClicks - a.oClicks || b.oSess - a.oSess);
     const gRows = pages.filter(r => r.gim || r.oSess).sort((a, b) => b.gim - a.gim);
     // trends (organic + all), last 6 / all
@@ -906,6 +915,7 @@
     box.innerHTML = sect('rep', 'Reports', rep) + sect('grp', gt, SEGT.map(([k, l]) => lk(l, { seg: sc, t: k }, seg === sc && !hasS && (t === k || (k === '' && (t === '' || t === 'overview'))))).join('')) + sect('leads', 'Leads', leads);
     box.onclick = e => { const h = e.target.closest('.ss-tg'); if (!h) return; const k = h.dataset.k; try { localStorage.setItem('un:nav-' + k, open(k) ? '0' : '1'); } catch (x) { } buildNav(); };
   }
+  document.addEventListener('change', e => { const t = e.target; if (!t || !t.dataset || !t.dataset.ovr) return; const m = ovrAll(); if (t.value === t.dataset.auto) delete m[t.dataset.ovr]; else m[t.dataset.ovr] = t.value; try { localStorage.setItem('un:seg-ovr', JSON.stringify(m)); } catch (x) { } rr(); });
   window.addEventListener('hashchange', () => setTimeout(() => { buildNav(); buildScope(); }, 0));
   setTimeout(() => { buildNav(); buildScope(); }, 300); setTimeout(() => { buildNav(); buildScope(); }, 1500);
 
