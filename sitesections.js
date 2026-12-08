@@ -44,7 +44,7 @@
   const fin = (o) => { o.ctr = o.impr ? o.clicks / o.impr * 100 : 0; o.pos = o.impr ? o.pw / o.impr : 0; return o; };
   const fp = () => { const h = location.hash, i = h.indexOf('?'); return new URLSearchParams(i >= 0 ? h.slice(i + 1) : ''); };
   const href = o => '#sitesec?' + new URLSearchParams(Object.entries(o).filter(([, v]) => v)).toString();
-  const SEGS = [['all', 'Overall'], ['b2b', 'B2B SEO'], ['b2e', 'B2E SEO'], ['deep', 'Deep Dive']];
+  const SEGS = [['all', 'Overall'], ['b2b', 'B2B SEO'], ['b2e', 'B2E SEO'], ['trends', 'Weekly / Monthly'], ['deep', 'Deep Dive']];
 
   function css() {
     if (document.getElementById('ss-css')) return;
@@ -414,15 +414,63 @@
     } };
   }
 
+
+  // ── weekly / monthly trends (live date x page pull, last ~17 weeks) ──
+  const ST = new Map();
+  function ensureTrend() {
+    const src = window.CW_SOURCE; if (!src || src.kind !== 'api' || !src.gsc) return null;
+    const end = src.end, key = 'tr|' + end; let st = ST.get(key); if (st) return st;
+    st = { status: 'loading', rows: [], err: '' }; ST.set(key, st);
+    const e = new Date(end + 'T00:00:00Z'), b = new Date(e.getTime() - 118 * 864e5), iso = d => d.toISOString().slice(0, 10);
+    const RX = '^https?://[^/]+/employers(/|\\?|$)';
+    (async () => {
+      for (let startRow = 0; startRow < 200000; startRow += 25000) {
+        const d = await src.gsc.query({ startDate: iso(b), endDate: end, type: 'web', dimensions: ['date', 'page'], rowLimit: 25000, startRow, dimensionFilterGroups: [{ groupType: 'and', filters: [{ dimension: 'page', operator: 'includingRegex', expression: RX }] }] });
+        const rs = d.rows || []; rs.forEach(r => st.rows.push({ d: r.keys[0], p: r.keys[1], clicks: r.clicks, impr: r.impressions, pos: r.position }));
+        if (rs.length < 25000) break;
+      }
+      st.status = 'done'; rr();
+    })().catch(x => { st.status = 'error'; st.err = String(x && x.message || x); rr(); });
+    return st;
+  }
+  function trends(P) {
+    const dseg = ['all', 'b2b', 'b2e'].includes(P.get('d')) ? P.get('d') : 'all', gran = P.get('g') === 'month' ? 'month' : 'week';
+    const sel = `<div class="ss-sel">${[['all', 'Overall'], ['b2b', 'B2B'], ['b2e', 'B2E']].map(([k, l]) => `<a class="${dseg === k ? 'on' : ''}" href="${href({ seg: 'trends', d: k, g: gran })}">${l}</a>`).join(' · ')} &nbsp;|&nbsp; ${[['week', 'Weekly'], ['month', 'Monthly']].map(([k, l]) => `<a class="${gran === k ? 'on' : ''}" href="${href({ seg: 'trends', d: dseg, g: k })}">${l}</a>`).join(' · ')}</div>`;
+    const T = ensureTrend();
+    if (!T) return { html: sel + empty('Weekly/monthly trends need live Search Console data. Connect Search Console (live).') };
+    if (T.status === 'loading') return { html: sel + empty('Loading ~17 weeks of daily data for /employers/ from Search Console...') };
+    if (T.status === 'error') return { html: sel + empty('Could not load trend data: ' + T.err) };
+    const endD = new Date(window.CW_SOURCE.end + 'T00:00:00Z');
+    const bucket = d => { const t = new Date(d + 'T00:00:00Z'); if (gran === 'month') return d.slice(0, 7); const n = Math.floor((endD - t) / 864e5 / 7); return 'W' + String(99 - n).padStart(2, '0'); };
+    const lab = (k, last) => gran === 'month' ? k : (new Date(endD - (99 - +k.slice(1)) * 7 * 864e5 - 6 * 864e5)).toISOString().slice(5, 10) + '→' + (new Date(endD - (99 - +k.slice(1)) * 7 * 864e5)).toISOString().slice(5, 10);
+    const by = new Map(); // sec -> bucket -> agg
+    T.rows.forEach(r => { const path = pathOnly(r.p), sg = segOf(path); if (!sg || (dseg !== 'all' && dseg !== sg)) return; const sc = sectionOf(path), b = bucket(r.d); [sc, '__ALL'].forEach(k => { const m = by.get(k) || new Map(); by.set(k, m); const o = m.get(b) || { clicks: 0, impr: 0, pw: 0 }; o.clicks += r.clicks; o.impr += r.impr; o.pw += r.pos * r.impr; m.set(b, o); }); });
+    const all = by.get('__ALL'); if (!all) return { html: sel + empty('No /employers/ data found.') };
+    let keys = [...all.keys()].sort(); if (gran === 'week') keys = keys.filter(k => +k.slice(1) >= 99 - 16); 
+    const partialFirst = gran === 'month', partialLast = gran === 'month' && keys.length;
+    const chart = (m, metric, color) => { const v = keys.map(k => { const o = m.get(k); return o ? (metric === 'ctr' ? (o.impr ? o.clicks / o.impr * 100 : 0) : o[metric]) : 0; }); const mx = Math.max(...v, 1), W = 600, H = 120, st = W / Math.max(keys.length - 1, 1); const pts = v.map((y, i) => (i * st).toFixed(1) + ',' + (H - y / mx * (H - 10) - 4).toFixed(1)).join(' '); return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:640px;height:130px"><polyline fill="none" stroke="${color}" stroke-width="2" points="${pts}"/>${v.map((y, i) => `<circle cx="${(i * st).toFixed(1)}" cy="${(H - y / mx * (H - 10) - 4).toFixed(1)}" r="3" fill="${color}"><title>${esc(lab(keys[i]))}: ${fmtN(Math.round(y))}</title></circle>`).join('')}</svg>`; };
+    const cur = keys[keys.length - (gran === 'month' ? 1 : 1)], prv = keys[keys.length - 2];
+    const g = (m, k) => { const o = m.get(k) || { clicks: 0, impr: 0, pw: 0 }; return fin({ ...o }); };
+    const a = g(all, cur), b = g(all, prv);
+    const kp = [['Clicks', fmtN(a.clicks) + dl(a.clicks, b.clicks, 'n')], ['Impressions', fmtN(a.impr) + dl(a.impr, b.impr, 'n')], ['CTR', a.ctr.toFixed(1) + '%' + dl(a.ctr, b.ctr, 'pct')], ['Avg position', a.pos.toFixed(1) + dl(a.pos, b.pos, 'pos')]];
+    const order = (dseg === 'b2b' ? B2B_ORDER : dseg === 'b2e' ? B2E_ORDER : B2E_ORDER.concat(B2B_ORDER)).filter(x => by.has(x));
+    const hdr = keys.map(k => `<th>${esc(lab(k))}</th>`).join('');
+    const rowsHtml = (metric) => order.map(sc => { const m = by.get(sc), c = m.get(cur), p = m.get(prv); const vals = keys.map(k => { const o = m.get(k); return o ? o[metric] : 0; }); const ch = (p && p[metric]) ? ((c ? c[metric] : 0) - p[metric]) / p[metric] * 100 : null; return `<tr><td>${esc(sc)}</td>${vals.map(v => `<td>${fmtN(v)}</td>`).join('')}<td>${ch == null ? '-' : `<span style="color:${ch >= 0 ? '#34a853' : '#ea4335'}">${ch >= 0 ? '+' : ''}${ch.toFixed(0)}%</span>`}</td></tr>`; }).join('');
+    const tb = (metric, t) => `<h3 style="margin:16px 0 6px">${t} by section</h3><div class="tw"><table><thead><tr><th>Section</th>${hdr}<th>${gran === 'month' ? 'MoM' : 'WoW'}</th></tr></thead><tbody>${rowsHtml(metric)}</tbody></table></div>`;
+    const note = gran === 'month' ? empty('Monthly view covers the loaded ~17 weeks, so the first and current months are partial. Compare full months only.') : empty('Weeks end on the last Search Console date; the latest week is complete. Last point is compared with the one before it.');
+    return { html: sel + note + `<div class="ss-kpi">${kp.map(([l, v]) => `<div><span>Latest ${gran === 'month' ? 'month' : 'week'}: ${l}</span><b>${v}</b></div>`).join('')}</div><div style="display:flex;gap:18px;flex-wrap:wrap"><div><b>Clicks</b>${chart(all, 'clicks', '#34a853')}</div><div><b>Impressions</b>${chart(all, 'impr', '#4285f4')}</div><div><b>CTR %</b>${chart(all, 'ctr', '#f29900')}</div></div>` + tb('clicks', 'Clicks') + tb('impr', 'Impressions') };
+  }
+
   V.sitesec = (A, D) => {
     css();
     Object.keys(TABLES).filter(k => k.startsWith('t-ss')).forEach(k => delete TABLES[k]);
     const L0 = ensureQP(D || (A && A.data) || {});
-    const P = fp(), seg = ['all', 'b2b', 'b2e', 'deep'].includes(P.get('seg')) ? P.get('seg') : 'all', sec = P.get('s') || '', tab = P.get('t') || 'overview';
+    const P = fp(), seg = ['all', 'b2b', 'b2e', 'deep', 'trends'].includes(P.get('seg')) ? P.get('seg') : 'all', sec = P.get('s') || '', tab = P.get('t') || 'overview';
     const tabs = `<div class="ss-tabs">${SEGS.map(([k, l]) => `<a class="${seg === k ? 'on' : ''}" href="${href({ seg: k })}">${l}</a>`).join('')}</div>`;
     const intro = head('Site Sections', 'The /employers/ inventory by product section: Overall = B2B + B2E, with no URL counted twice. Dates follow the picker at the top.');
-    if (L0 && L0.status === 'loading') return { html: intro + tabs + empty('Loading employer queries and the previous period from Search Console (up to 100k rows, can take a minute)...'), mount() { } };
+    if (seg !== 'trends' && L0 && L0.status === 'loading') return { html: intro + tabs + empty('Loading employer queries and the previous period from Search Console (up to 100k rows, can take a minute)...'), mount() { } };
     const warn = L0 && L0.status === 'error' ? empty('Could not load employer queries from Search Console (' + L0.err + '). Showing only what the main report already loaded.') : '';
+    if (seg === 'trends') { const r = trends(P); return { html: intro + tabs + warn + r.html, mount() { } }; }
     if (seg === 'deep') { const dseg = ['all', 'b2b', 'b2e'].includes(P.get('d')) ? P.get('d') : 'all'; const r = deep(A, D, dseg, sec); return { html: intro + tabs + warn + r.html, mount: r.mount }; }
     if (sec || ['queries', 'questions'].includes(tab)) { const r = drill(A, D, seg, sec, tab); return { html: warn + r.html, mount: r.mount }; }
     const M = model(A, D, seg, '');
