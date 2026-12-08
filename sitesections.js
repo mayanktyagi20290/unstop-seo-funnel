@@ -417,14 +417,14 @@
 
   // ── weekly / monthly trends (live date x page pull, last ~17 weeks) ──
   const ST = new Map();
-  function ensureTrend() {
+  function ensureTrend(days, cap) {
     const src = window.CW_SOURCE; if (!src || src.kind !== 'api' || !src.gsc) return null;
-    const end = src.end, key = 'tr|' + end; let st = ST.get(key); if (st) return st;
+    const end = src.end, key = 'tr|' + end + '|' + days; let st = ST.get(key); if (st) return st;
     st = { status: 'loading', rows: [], err: '' }; ST.set(key, st);
-    const e = new Date(end + 'T00:00:00Z'), b = new Date(e.getTime() - 118 * 864e5), iso = d => d.toISOString().slice(0, 10);
+    const e = new Date(end + 'T00:00:00Z'), b = new Date(e.getTime() - (days - 1) * 864e5), iso = d => d.toISOString().slice(0, 10);
     const RX = '^https?://[^/]+/employers(/|\\?|$)';
     (async () => {
-      for (let startRow = 0; startRow < 200000; startRow += 25000) {
+      for (let startRow = 0; startRow < cap; startRow += 25000) {
         const d = await src.gsc.query({ startDate: iso(b), endDate: end, type: 'web', dimensions: ['date', 'page'], rowLimit: 25000, startRow, dimensionFilterGroups: [{ groupType: 'and', filters: [{ dimension: 'page', operator: 'includingRegex', expression: RX }] }] });
         const rs = d.rows || []; rs.forEach(r => st.rows.push({ d: r.keys[0], p: r.keys[1], clicks: r.clicks, impr: r.impressions, pos: r.position }));
         if (rs.length < 25000) break;
@@ -437,9 +437,9 @@
     const dseg = ['all', 'b2b', 'b2e'].includes(P.get('d')) ? P.get('d') : 'all', gran = P.get('g') === 'month' ? 'month' : 'week';
     const pill = (arr, cur, mk) => `<div class="ss-tabs" style="margin:6px 0">${arr.map(([k, l]) => `<a class="${cur === k ? 'on' : ''}" style="${cur === k ? 'font-weight:800' : 'font-weight:500'}" href="${mk(k)}">${l}</a>`).join('')}</div>`;
     const sel = `<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center">${pill([['all', 'Overall'], ['b2b', 'B2B'], ['b2e', 'B2E']], dseg, k => href({ seg: 'trends', d: k, g: gran }))}${pill([['week', 'Weekly'], ['month', 'Monthly']], gran, k => href({ seg: 'trends', d: dseg, g: k }))}</div>`;
-    const T = ensureTrend();
+    const T = gran === 'month' ? ensureTrend(490, 500000) : ensureTrend(119, 200000);
     if (!T) return { html: sel + empty('Weekly/monthly trends need live Search Console data. Connect Search Console (live).') };
-    if (T.status === 'loading') return { html: sel + empty('Loading ~17 weeks of daily data for /employers/ from Search Console...') };
+    if (T.status === 'loading') return { html: sel + empty('Loading daily /employers/ data from Search Console (monthly view goes back ~16 months, can take a minute)...') };
     if (T.status === 'error') return { html: sel + empty('Could not load trend data: ' + T.err) };
     const endD = new Date(window.CW_SOURCE.end + 'T00:00:00Z');
     const bucket = d => { const t = new Date(d + 'T00:00:00Z'); if (gran === 'month') return d.slice(0, 7); const n = Math.floor((endD - t) / 864e5 / 7); return 'W' + String(99 - n).padStart(2, '0'); };
@@ -450,7 +450,7 @@
     let keys = [...all.keys()].sort(); if (gran === 'week') keys = keys.filter(k => +k.slice(1) >= 99 - 16); 
     const partialFirst = gran === 'month', partialLast = gran === 'month' && keys.length;
     const chart = (m, metric, color) => { const v = keys.map(k => { const o = m.get(k); return o ? (metric === 'ctr' ? (o.impr ? o.clicks / o.impr * 100 : 0) : o[metric]) : 0; }); const mx = Math.max(...v, 1), fv = y => metric === 'ctr' ? y.toFixed(2) + '%' : fmtN(Math.round(y));
-      const cols = v.map((y, i) => { const t = lab(keys[i]).split('→'), prev = i ? v[i - 1] : null, ch = prev ? (y - prev) / prev * 100 : null; return `<div style="flex:0 0 78px;text-align:center;display:flex;flex-direction:column;justify-content:flex-end;font-family:Inter,system-ui,sans-serif"><div style="font-size:14px;font-weight:700;color:#111827">${fv(y)}</div><div style="font-size:11px;height:14px;color:${ch == null ? 'transparent' : ch >= 0 ? '#188038' : '#d93025'}">${ch == null ? '-' : (ch >= 0 ? '+' : '') + ch.toFixed(0) + '%'}</div><div style="height:${Math.max(3, y / mx * 150)}px;background:${color};border-radius:4px 4px 0 0;margin:2px 14px 0"></div><div style="border-top:2px solid #cfd6df;padding-top:5px;font-size:13px;font-weight:700;color:#111827">${gran === 'month' ? esc(keys[i]) : (i === keys.length - 1 ? 'Latest' : 'W' + (i + 1))}</div>${gran === 'month' ? '' : `<div style="font-size:11px;color:#5f6b7a">${t[0]}<br>${t[1]}</div>`}</div>`; }).join('');
+      const cols = v.map((y, i) => { const t = lab(keys[i]).split('→'), prev = i ? v[i - 1] : null, ch = prev ? (y - prev) / prev * 100 : null; return `<div style="flex:0 0 78px;text-align:center;display:flex;flex-direction:column;justify-content:flex-end;font-family:Inter,system-ui,sans-serif"><div style="font-size:14px;font-weight:700;color:#111827">${fv(y)}</div><div style="font-size:11px;height:14px;color:${ch == null ? 'transparent' : ch >= 0 ? '#188038' : '#d93025'}">${ch == null ? '-' : (ch >= 0 ? '+' : '') + ch.toFixed(0) + '%'}</div><div style="height:${Math.max(3, y / mx * 150)}px;background:${color};border-radius:4px 4px 0 0;margin:2px 14px 0"></div><div style="border-top:2px solid #cfd6df;padding-top:5px;font-size:13px;font-weight:700;color:#111827">${gran === 'month' ? esc(new Date(keys[i] + '-01T00:00:00Z').toLocaleString('en', { month: 'short', year: '2-digit', timeZone: 'UTC' })) : (i === keys.length - 1 ? 'Latest' : 'W' + (i + 1))}</div>${gran === 'month' ? (i === 0 || i === keys.length - 1 ? '<div style="font-size:11px;color:#5f6b7a">partial</div>' : '') : `<div style="font-size:11px;color:#5f6b7a">${t[0]}<br>${t[1]}</div>`}</div>`; }).join('');
       return `<div style="overflow-x:auto;padding-bottom:6px"><div style="display:flex;align-items:flex-end;min-width:max-content;height:auto;gap:2px">${cols}</div></div>`; };
     const cur = keys[keys.length - (gran === 'month' ? 1 : 1)], prv = keys[keys.length - 2];
     const g = (m, k) => { const o = m.get(k) || { clicks: 0, impr: 0, pw: 0 }; return fin({ ...o }); };
@@ -460,7 +460,7 @@
     const hdr = keys.map((k, i) => `<th class="r">${gran === 'month' ? esc(k) : (i === keys.length - 1 ? 'Latest' : 'W' + (i + 1)) + '<br><small style="font-weight:400;opacity:.7">' + esc(lab(k)) + '</small>'}</th>`).join('');
     const rowsHtml = (metric) => order.map(sc => { const m = by.get(sc), c = m.get(cur), p = m.get(prv); const vals = keys.map(k => { const o = m.get(k); return o ? o[metric] : 0; }); const ch = (p && p[metric]) ? ((c ? c[metric] : 0) - p[metric]) / p[metric] * 100 : null; return `<tr><td>${esc(sc)}</td>${vals.map(v => `<td class="r">${fmtN(v)}</td>`).join('')}<td class="r">${ch == null ? '-' : `<span style="color:${ch >= 0 ? '#34a853' : '#ea4335'}">${ch >= 0 ? '+' : ''}${ch.toFixed(0)}%</span>`}</td></tr>`; }).join('');
     const tb = (metric, t) => `<h3 style="margin:16px 0 6px">${t} by section</h3><div class="tw"><table class="un-mini ss-tr"><thead><tr><th>Section</th>${hdr}<th class="r">${gran === 'month' ? 'MoM' : 'WoW'}</th></tr></thead><tbody>${rowsHtml(metric)}</tbody></table></div>`;
-    const note = gran === 'month' ? empty('Monthly view covers the loaded ~17 weeks, so the first and current months are partial. Compare full months only.') : empty('Weeks end on the last Search Console date; the latest week is complete. Last point is compared with the one before it.');
+    const note = gran === 'month' ? empty('Monthly view covers ~16 months. The first and the current month are partial, so compare full months only.') : empty('Weeks end on the last Search Console date; the latest week is complete. Last point is compared with the one before it.');
     return { html: sel + note + `<div class="ss-kpi">${kp.map(([l, v]) => `<div><span>Latest ${gran === 'month' ? 'month' : 'week'}: ${l}</span><b>${v}</b></div>`).join('')}</div><h3 style="margin:14px 0 4px">Clicks</h3>${chart(all, 'clicks', '#34a853')}<h3 style="margin:14px 0 4px">Impressions</h3>${chart(all, 'impr', '#4285f4')}<h3 style="margin:14px 0 4px">CTR %</h3>${chart(all, 'ctr', '#f29900')}` + tb('clicks', 'Clicks') + tb('impr', 'Impressions') };
   }
 
