@@ -36,7 +36,7 @@
   // ── helpers ──
   const STOP = new Set('a an the for and or to in of on at by with from is are how what why do does can i me my your best top free online software platform'.split(' '));
   const tok = t => String(t || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w && !STOP.has(w));
-  const Q_RX = /^(what|how|why|which|where|when|can|is|are|does|do|should|who|best)\b/i;
+  const Q_RX = /\b(what|how|why|which|where|when|can|is|are|does|do|should|who|best|vs|versus|difference between)\b|\?$/i;
   const stageOf = q => /\b(price|pricing|cost|demo|buy|trial|quote|vendor|provider|company|companies|service|services|software|tool|tools|platform)\b/i.test(q) ? 'BOFU' : /\b(best|top|vs|versus|compare|comparison|alternative|alternatives|review|reviews|which)\b/i.test(q) ? 'MOFU' : 'TOFU';
   const STAGE_REC = { TOFU: 'Add a direct answer + FAQ block, link to the product page', MOFU: 'Add a comparison table / criteria section', BOFU: 'Add a demo/pricing CTA and proof (case study)' };
   const wavg = (rows, k) => { const w = rows.reduce((a, r) => a + r.impr, 0); return w ? rows.reduce((a, r) => a + r[k] * r.impr, 0) / w : 0; };
@@ -211,7 +211,7 @@
     } else if (tab === 'questions') {
       const qs = M.QA.filter(r => r.isQ).map(r => ({ ...r, rec: STAGE_REC[r.stage] + (r.pos > 10 ? ' (not on page 1 yet)' : r.pos > 3 ? ' (push to top 3)' : '') }));
       const colsQs = colsQC.concat([{ k: 'stage', l: 'Funnel', f: r => `<b>${r.stage}</b>`, csv: r => r.stage }, { k: 'rec', l: 'Content recommendation', f: r => esc(r.rec), csv: r => r.rec }]);
-      body = noQ + `<p class="meta">Question patterns: what, how, why, which, where, when, can, is, are, does, do, should, who, best. Click a question to see its landing pages.</p>` + tbl('qq', colsQs, qs, 'impr', 'Filter questions'); ids = ['qq'];
+      body = noQ + `<p class="meta">Questions are queries containing: what, how, why, which, where, when, can, is, are, does, do, should, who, best, vs, difference between. Click a question to see its landing pages.</p>` + tbl('qq', colsQs, qs, 'impr', 'Filter questions'); ids = ['qq'];
     } else if (tab === 'pages') {
       const pq = new Map(); M.QA.forEach(q => q.pages.forEach(p => { const a = pq.get(p.p) || []; a.push({ q: q.q, impr: p.impr }); pq.set(p.p, a); }));
       const rows = M.pages.map(r => {
@@ -266,7 +266,7 @@
     const freq = new Map(); nb.forEach(r => new Set(tok(r.q)).forEach(w => freq.set(w, (freq.get(w) || 0) + 1)));
     const clusters = group(nb, r => { const t = tok(r.q).sort((a, b) => (freq.get(b) || 0) - (freq.get(a) || 0))[0]; return t && freq.get(t) >= 3 ? t : ''; }).filter(r => r.n >= 3);
     // 2 questions
-    const qrows = nb.filter(r => r.isQ), qword = group(qrows, r => r.q.toLowerCase().split(/\s+/)[0]);
+    const qrows = nb.filter(r => r.isQ), qword = group(qrows, r => { const m = r.q.match(Q_RX); return m && m[1] ? m[1].toLowerCase() : 'other'; });
     // 4 funnel
     const stages = ['TOFU', 'MOFU', 'BOFU'].map(s => ({ ...group(nb.filter(r => r.stage === s), () => s)[0] || { name: s, n: 0, clicks: 0, impr: 0, ctr: 0, pos: 0 }, rec: STAGE_REC[s] }));
     // 8 pages with previous period
