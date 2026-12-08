@@ -1112,8 +1112,18 @@
       const ks = GR[pt] || [pt]; box.innerHTML = '<p>Loading page data...</p>'; let out = '';
       for (const k of ks) out += (ks.length > 1 ? `<h3 style="margin:14px 0 6px">${esc(KT[k] || k)}</h3>` : '') + await one(k);
       box.innerHTML = out;
+      const pb = document.getElementById('ss-pb');
+      if (pb) {
+        const prim = nbq.slice().sort((a, c) => c.clicks - a.clicks || c.impr - a.impr)[0], B = [];
+        nbq.filter(r => r.pos > 3 && r.pos <= 10 && r.impr >= 30).slice(0, 2).forEach(r => B.push(['Push to top 3', `"${r.q}" at position ${(+r.pos).toFixed(1)}`]));
+        nbq.filter(r => r.pos > 10 && r.pos <= 20 && r.impr >= 30).slice(0, 1).forEach(r => B.push(['Move to page 1', `"${r.q}" at position ${(+r.pos).toFixed(1)}`]));
+        if (ga && ga.oSess >= 100 && !ga.oClicks) B.push(['Add a demo CTA', `${fmtN(ga.oSess)} sessions, 0 demo clicks`]);
+        const lo = LI && LI.ok ? LI.m.get(nPath(row.p)) : null, chg = row.prevClicks != null ? row.clicks - row.prevClicks : null;
+        const fact = (l, v) => `<div class="pb-f"><span>${l}</span><b>${v}</b></div>`;
+        pb.innerHTML = `<h4>Page brief</h4>${fact('Primary keyword', prim ? esc(prim.q) : '-')}${fact('Clicks vs previous', chg == null ? 'n/a' : (chg > 0 ? '+' : '') + fmtN(chg))}${fact('Demo clicks', ga ? fmtN(ga.oClicks) : 'GA4 not loaded')}${fact('Leads (all time)', lo ? fmtN(lo.t) : (LI && LI.ok ? 'none recorded' : '...'))}<h4>Do next</h4>${B.length ? B.map(x => `<div class="pb-a"><b>${esc(x[0])}</b><span>${x[1]}</span></div>`).join('') : '<small>No rule-based action for this page.</small>'}<a class="pb-l" href="${href({ seg, t: 'page', u, pt: 'actions' })}">All actions</a>`;
+      }
     };
-    return { html: back + head + tabs + '<div id="ss-pp"><p>Loading page data...</p></div>', mount };
+    return { html: back + head + tabs + '<div class="pw"><div id="ss-pp"><p>Loading page data...</p></div><aside id="ss-pb" class="pb"></aside></div>', mount };
   }
 
 
