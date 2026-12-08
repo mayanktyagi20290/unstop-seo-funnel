@@ -43,6 +43,7 @@
   const sum = (rows, k) => rows.reduce((a, r) => a + (r[k] || 0), 0);
   const fin = (o) => { o.ctr = o.impr ? o.clicks / o.impr * 100 : 0; o.pos = o.impr ? o.pw / o.impr : 0; return o; };
   const fp = () => { const h = location.hash, i = h.indexOf('?'); return new URLSearchParams(i >= 0 ? h.slice(i + 1) : ''); };
+  const brxOf = A => { let x = ''; try { x = (A && A.brandRx && A.brandRx.source) || ''; } catch (e) { } x = x.replace(/\(\?[a-z]*:/g, '(').replace(/\\b/g, ''); return x && x !== '(?:)' && x !== '()' ? x : 'unstop'; };
   const curB = () => { const b = fp().get('b'); return ['nb', 'all', 'br'].includes(b) ? b : 'nb'; };
   const href = o => '#sitesec?' + new URLSearchParams(Object.entries(Object.assign({ b: curB() }, o)).filter(([, v]) => v)).toString();
   const SEGS = [['all', 'Overall'], ['b2b', 'B2B SEO'], ['b2e', 'B2E SEO'], ['trends', 'Weekly / Monthly'], ['genai', 'Gen AI / AEO'], ['deep', 'Deep Dive']];
@@ -303,7 +304,7 @@
   const barsHtml = (vals, labs, color, fmt) => { const mx = Math.max(...vals, 1); return `<div style="overflow-x:auto;padding-bottom:6px"><div style="display:flex;align-items:flex-end;min-width:max-content;gap:2px">${vals.map((y, i) => { const prev = i ? vals[i - 1] : null, ch = prev ? (y - prev) / prev * 100 : null; return `<div style="flex:0 0 70px;text-align:center;font-family:Inter,system-ui,sans-serif"><div style="font-size:13px;font-weight:700;color:#111827">${fmt(y)}</div><div style="font-size:11px;height:14px;color:${ch == null ? 'transparent' : ch >= 0 ? '#188038' : '#d93025'}">${ch == null ? '-' : (ch >= 0 ? '+' : '') + ch.toFixed(0) + '%'}</div><div style="height:${Math.max(3, y / mx * 100)}px;background:${color};border-radius:4px 4px 0 0;margin:2px 12px 0"></div><div style="border-top:2px solid #cfd6df;padding-top:4px;font-size:12px;font-weight:700;color:#111827">${labs[i][0]}</div><div style="font-size:10px;color:#5f6b7a">${labs[i][1]}</div></div>`; }).join('')}</div></div>`; };
   async function pageTrend(url, A) {
     const src = window.CW_SOURCE; if (!src || !src.gsc || !src.end) return '';
-    const BV = curB(), end = new Date(src.end + 'T00:00:00Z'), iso = d => d.toISOString().slice(0, 10), start = new Date(end - 118 * 864e5), brx = (A.brandRx || /unstop/i).source;
+    const BV = curB(), end = new Date(src.end + 'T00:00:00Z'), iso = d => d.toISOString().slice(0, 10), start = new Date(end - 118 * 864e5), brx = brxOf(A);
     const fl = [{ dimension: 'page', operator: 'equals', expression: url }];
     const pull = async mode => { const f = fl.concat(mode === 'nb' ? [{ dimension: 'query', operator: 'excludingRegex', expression: brx }] : []); const d = await src.gsc.query({ startDate: iso(start), endDate: src.end, type: 'web', dimensions: ['date'], rowLimit: 1000, dimensionFilterGroups: [{ groupType: 'and', filters: f }] }); return d.rows || []; };
     const acc = (rows, sg, m) => rows.forEach(r => { const n = Math.floor((end - new Date(r.keys[0] + 'T00:00:00Z')) / 864e5 / 7), o = m.get(n) || { c: 0, i: 0 }; o.c += sg * r.clicks; o.i += sg * r.impressions; m.set(n, o); });
@@ -523,7 +524,7 @@
     const pill = (arr, cur, mk) => `<div class="ss-tabs" style="margin:6px 0">${arr.map(([k, l]) => `<a class="${cur === k ? 'on' : ''}" style="${cur === k ? 'font-weight:800' : 'font-weight:500'}" href="${mk(k)}">${l}</a>`).join('')}</div>`;
     const sel = `<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center">${pill([['all', 'Overall'], ['b2b', 'B2B'], ['b2e', 'B2E']], dseg, k => href({ seg: 'trends', d: k, g: gran, b: P.get('b') }))}${pill([['week', 'Weekly'], ['month', 'Monthly']], gran, k => href({ seg: 'trends', d: dseg, g: k, b: P.get('b') }))}}</div>`;
     const bv = ['nb', 'all', 'br'].includes(P.get('b')) ? P.get('b') : 'nb';
-    const brx = ((window.CW_LAST_A && window.CW_LAST_A.brandRx) || (A0 && A0.brandRx) || /unstop/i).source;
+    const brx = brxOf(A0);
     const gT = nb => gran === 'month' ? ensureTrend(490, 500000, nb, brx) : ensureTrend(119, 200000, nb, brx);
     if (!window.CW_SOURCE || window.CW_SOURCE.kind !== 'api') return { html: sel + empty('Weekly/monthly trends need live Search Console data. Connect Search Console (live).') };
     const Tn = bv !== 'all' ? gT(true) : null, Ta = bv !== 'nb' ? gT(false) : null;
