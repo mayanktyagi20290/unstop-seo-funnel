@@ -1061,8 +1061,7 @@
     if (!document.getElementById('ss-dark-css')) { const st = document.createElement('style'); st.id = 'ss-dark-css'; st.textContent = ':root[data-theme="dark"] #ss-scope{background:#171D29;border-color:#293244}:root[data-theme="dark"] #ss-scope button{color:#C3CAD8}:root[data-theme="dark"] #ss-scope button.on{background:#8B5CF6;color:#fff}'; document.head.appendChild(st); }
     const sc = curSc();
     box.innerHTML = [['all', 'Employers'], ['b2b', 'B2B'], ['b2e', 'B2E']].map(([k, l]) => `<button type="button" data-sc="${k}" class="${sc === k ? 'on' : ''}" title="Whole dashboard follows this scope">${l}</button>`).join('');
-    box.innerHTML += `<button type="button" data-theme-t="1" title="Switch dark / light theme">${document.documentElement.getAttribute('data-theme') === 'light' ? 'Dark' : 'Light'}</button>`;
-    box.onclick = e => { const tb = e.target.closest('[data-theme-t]'); if (tb) { const nt = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', nt); try { localStorage.setItem('un:theme', nt); } catch (x) { } buildScope(); return; } const b = e.target.closest('[data-sc]'); if (!b) return; const v = b.dataset.sc; try { localStorage.setItem('un:scope', v); } catch (x) { } const P = fp(); P.set('sc', v); P.delete('s'); if (['all', 'b2b', 'b2e'].includes(P.get('seg'))) P.set('seg', v); const nh = '#sitesec?' + P.toString(); if (location.hash === nh) window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = nh; };
+    box.onclick = e => { const b = e.target.closest('[data-sc]'); if (!b) return; const v = b.dataset.sc; try { localStorage.setItem('un:scope', v); } catch (x) { } const P = fp(); P.set('sc', v); P.delete('s'); if (['all', 'b2b', 'b2e'].includes(P.get('seg'))) P.set('seg', v); const nh = '#sitesec?' + P.toString(); if (location.hash === nh) window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = nh; };
   }
 
   function buildNav() {
@@ -1083,7 +1082,7 @@
     const sn = m => seg === 'soon' && P.get('m') === m;
     const convOn = t === 'demo' && seg === sc || ['leads', 'leadsb2b', 'jobfunnel'].includes(seg);
     const grp2 = (n, inner) => `<div class="ss-h"><span class="ss-t">${n}</span></div>` + inner;
-    const items = `<div class="ss-h"><span class="ss-t">${({ all: 'Employers', b2b: 'B2B SEO', b2e: 'B2E SEO' })[sc]}</span></div>` + grp2('Workspace', [
+    const items = grp2('Workspace', [
       it('home', 'Command Center', { seg: sc, t: '' }, on0('', { seg: sc })),
       it('search', 'Search Intelligence', { seg: sc, t: 'queries' }, on0('queries', { seg: sc })),
       it('page', 'Page Intelligence', { seg: sc, t: 'pages' }, on0('pages', { seg: sc }) || t === 'page'),
