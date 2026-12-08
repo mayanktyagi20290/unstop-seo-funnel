@@ -165,7 +165,7 @@
   }
   const HQ = () => { const h = location.hash.replace(/^#/, ''), i = h.indexOf('?'); return { base: i >= 0 ? h.slice(0, i) : h, P: new URLSearchParams(i >= 0 ? h.slice(i + 1) : '') }; };
   const T = { queries: ['Search', 'Search Performance'], pages: ['Search', 'Page Intelligence'], page: ['Search', 'Page Intelligence'], questions: ['Search', 'Intent & Questions'], rankings: ['Search', 'Keyword Opportunities'], opps: ['Search', 'Keyword Opportunities'], priority: ['Growth', 'Growth Decisions & Action Center'], demo: ['Conversion', 'Organic Conversion'], '': ['Overview', 'Daily Growth Brief'], overview: ['Overview', 'Daily Growth Brief'] };
-  const SEGT = { genai: ['Search', 'AEO & GEO'], leads: ['Conversion', 'Lead Intelligence (B2E)'], leadsb2b: ['Conversion', 'Lead Intelligence (B2B)'], jobfunnel: ['Conversion', 'Job board funnel'], trends: ['Growth', 'Reports: weekly and monthly'], deep: ['Growth', 'Reports: deep dive'] };
+  const SEGT = { genai: ['Search', 'AEO & GEO'], leads: ['Conversion', 'Lead Intelligence (B2E)'], leadsb2b: ['Conversion', 'Lead Intelligence (B2B)'], jobfunnel: ['Conversion', 'Job board funnel'], trends: ['Growth', 'Reports: weekly and monthly'], deep: ['Growth', 'Reports: deep dive'], optimize: ['Overview', 'Optimize with Claude'] };
   function where() {
     const { base, P } = HQ(), seg = P.get('seg') || 'all', t = P.get('t') || '', m = P.get('m') || '', sc = P.get('sc') || 'all';
     const scTxt = sc === 'b2b' ? 'B2B' : sc === 'b2e' ? 'B2E' : 'Overall Employers';
