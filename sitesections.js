@@ -309,7 +309,8 @@
   const pageCols = [colPage, colProf, colSeg, colSec, C.clicks, colPrev, colChg, C.impr, C.ctr, C.pos,
     { k: 'top', l: 'Main queries (position)', f: r => esc(r.top || '-'), csv: r => r.top },
     { k: 'nq', l: 'All queries', r: 1, f: r => `<a href="#" data-pg="${esc(r.p)}">${r.nq == null ? 'view' : fmtN(r.nq) + ' ▸'}</a>`, csv: r => r.nq == null ? '' : r.nq }, colOpp,
-    gaCol('oSess', 'GA4 organic sessions'), gaCol('oClicks', 'Demo clicks'), gaCol('oSubmit', 'Form submissions'), gaCol('oBooking', 'Bookings')];
+    gaCol('oSess', 'GA4 organic sessions'), gaCol('oClicks', 'Demo clicks'), gaCol('oSubmit', 'Form submissions'), gaCol('oBooking', 'Bookings'),
+    leadCol('t', 'Leads (sheet, all time)'), leadCol('l28', 'Leads last 28 days'), leadCol('off', 'Official-email leads')];
   function pageRows(M) {
     const pq = new Map(); M.QA.forEach(q => q.pages.forEach(p => { const a = pq.get(p.p) || []; a.push({ q: q.q, impr: p.impr, clicks: p.clicks, pos: p.pos, brand: q.brand }); pq.set(p.p, a); }));
     return M.pages.map(r => {
@@ -915,7 +916,7 @@
     const c = demoCtx(A, D), ov = ovrAll(), ks = Object.keys(ov);
     const rows = ks.length ? `<div class="tw"><table class="un-mini"><thead><tr><th>Page path</th><th>Forced to</th><th></th></tr></thead><tbody>${ks.map(k => `<tr><td>${esc(k)}</td><td>${esc(ov[k].toUpperCase())}</td><td><button class="btn" data-rm="${esc(k)}">Remove</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="hint">No manual overrides. Pages are auto classified by the B2B URL pattern; change one from the B2B / B2E dropdown in Page Intelligence.</p>';
     const gsc = window.CW_SOURCE && window.CW_SOURCE.kind === 'api';
-    const html = `<div class="panel"><div class="panel-h"><h2>Integrations and data freshness</h2></div><div class="panel-b"><div class="ss-kpi"><div><span>Search Console</span><b>${gsc ? 'Live' : 'Sample / file'}</b></div><div><span>GSC date range</span><b style="font-size:14px">${esc((c.D0.start || '-') + ' to ' + (c.D0.end || '-'))}</b></div><div><span>GA4 sign-in</span><b>${c.GA && c.GA.token() ? 'Connected' : 'Not connected'}</b></div><div><span>GA4 property</span><b>${esc(c.pid || 'not set')}</b></div></div>
+    const html = `<div class="panel"><div class="panel-h"><h2>Integrations and data freshness</h2></div><div class="panel-b"><div class="ss-kpi"><div><span>Search Console</span><b>${gsc ? 'Live' : 'Sample / file'}</b></div><div><span>GSC date range</span><b style="font-size:14px">${esc((c.D0.start || '-') + ' to ' + (c.D0.end || '-'))}</b></div><div><span>GA4 sign-in</span><b>${c.GA && c.GA.token() ? 'Connected' : 'Not connected'}</b></div><div><span>GA4 property</span><b>${esc(c.pid || 'not set')}</b></div><div><span>Lead sheet snapshot</span><b style="font-size:14px">${LI && LI.ok ? esc(LI.upd + ' (through ' + LI.thr + ')') : 'loading'}</b></div></div>
       <p>${c.GA && !c.GA.token() ? '<button class="btn-primary" id="ss-st-conn">Connect GA4</button> ' : ''}<input id="ss-st-pid" placeholder="GA4 property ID" value="${esc(c.pid || '')}"> <button class="btn" id="ss-st-pset">Save property</button></p>${refHtml()}
       <p class="hint">Event mapping (demo click, form, booking, contact) lives in Conversion &amp; Lead Intelligence &gt; Demo intelligence. Sign-in tokens stay in this browser tab only. Lead sheets are snapshots with a last-updated stamp on their own pages.</p></div></div>
       <div class="panel" style="margin-top:14px"><div class="panel-h"><h2>B2B / B2E classification overrides</h2></div><div class="panel-b">${rows}</div></div>`;
@@ -934,7 +935,7 @@
     const b = n => nb.filter(r => r.pos <= n).length;
     let gs = 0, gd = 0, gb = 0, gh = false; DMP.forEach((o, p) => { if (inScope(p, seg, '')) { gh = true; gs += o.oSess || 0; gd += o.oClicks || 0; gb += o.oSubmit || 0; } });
     const nc = '<span title="Needs CRM / lead-stage data, not connected">not connected</span>';
-    const kpi = [['Organic clicks', fmtN(tot.clicks) + cm(tot.clicks, pt && pt.clicks, 'n')], ['Organic impressions', fmtN(tot.impr) + cm(tot.impr, pt && pt.impr, 'n')], ['Avg CTR', tot.ctr.toFixed(1) + '%' + cm(tot.ctr, pt && pt.ctr, 'pct')], ['Avg position', tot.pos.toFixed(1) + cm(tot.pos, pt && pt.pos, 'pos')], ['Organic sessions (GA4)', M.sessions == null ? 'Connect GA4' : fmtN(M.sessions)], ['Unique ranking queries', fmtN(M.QA.length)], ['Top 3 keywords', fmtN(b(3))], ['Top 10 keywords', fmtN(b(10))], ['Top 20 keywords', fmtN(b(20))], ['Demo CTA clicks (organic)', gh ? fmtN(gd) : (DEMO_STATE || 'Open Demo intelligence')], ['Demo form submissions (organic)', gh ? fmtN(gb) : (DEMO_STATE || 'Open Demo intelligence')], ['Qualified leads / MQL / SQL', nc], ['Organic pipeline / revenue', nc]];
+    const kpi = [['Organic clicks', fmtN(tot.clicks) + cm(tot.clicks, pt && pt.clicks, 'n')], ['Organic impressions', fmtN(tot.impr) + cm(tot.impr, pt && pt.impr, 'n')], ['Avg CTR', tot.ctr.toFixed(1) + '%' + cm(tot.ctr, pt && pt.ctr, 'pct')], ['Avg position', tot.pos.toFixed(1) + cm(tot.pos, pt && pt.pos, 'pos')], ['Organic sessions (GA4)', M.sessions == null ? 'Connect GA4' : fmtN(M.sessions)], ['Unique ranking queries', fmtN(M.QA.length)], ['Top 3 keywords', fmtN(b(3))], ['Top 10 keywords', fmtN(b(10))], ['Top 20 keywords', fmtN(b(20))], ['Demo CTA clicks (organic)', gh ? fmtN(gd) : (DEMO_STATE || 'Open Demo intelligence')], ['Demo form submissions (organic)', gh ? fmtN(gb) : (DEMO_STATE || 'Open Demo intelligence')], ['Organic leads, last 28 days (sheet)', LI && LI.ok ? (LI.tot.parts.length === 1 && LI.tot.parts[0].k === 'B2E' ? fmtN(LI.tot.l28) + (LI.tot.p28 ? dl(LI.tot.l28, LI.tot.p28, 'n') : '') : LI.tot.parts.map(x => fmtN(x.l) + ' ' + x.k).join(' + ') + '<small>B2B history is sparse (bulk import in Nov), so no change % is shown</small>') : 'Loading leads...'], ['Leads from official email (sheet, all time)', LI && LI.ok ? fmtN(LI.tot.off) + ' of ' + fmtN(LI.tot.t) : '-'], ['MQL / SQL', nc], ['Organic pipeline / revenue', nc]];
     // B2B vs B2E
     const cmp = ['b2b', 'b2e'].map(sg => { const m = model(A, D, sg, ''), t = fin({ clicks: sum(m.pages, 'clicks'), impr: sum(m.pages, 'impr'), pw: m.pages.reduce((a, r) => a + r.pos * r.impr, 0) }), q = m.QA.filter(r => !r.brand); let ss = 0, dc = 0, sb = 0, h = false; DMP.forEach((o, p) => { if (segOf(p) === sg) { h = true; ss += o.oSess || 0; dc += o.oClicks || 0; sb += o.oSubmit || 0; } }); return { seg: sg.toUpperCase(), pages: m.pages.length, clicks: t.clicks, impr: t.impr, ctr: t.ctr, pos: t.pos, t10: q.filter(r => r.pos <= 10).length, ss: h ? ss : null, dc: h ? dc : null, sb: h ? sb : null }; });
     const cmpT = `<div class="tw"><table class="un-mini"><thead><tr><th>Segment</th><th class="r">Pages</th><th class="r">Clicks</th><th class="r">Impressions</th><th class="r">CTR</th><th class="r">Position</th><th class="r">Top 10 keywords</th><th class="r">GA4 organic sessions</th><th class="r">Demo clicks</th><th class="r">Submissions</th></tr></thead><tbody>${cmp.map(r => `<tr><td><b>${r.seg}</b></td><td class="r">${fmtN(r.pages)}</td><td class="r">${fmtN(r.clicks)}</td><td class="r">${fmtN(r.impr)}</td><td class="r">${r.ctr.toFixed(1)}%</td><td class="r">${r.pos.toFixed(1)}</td><td class="r">${fmtN(r.t10)}</td><td class="r">${r.ss == null ? '-' : fmtN(r.ss)}</td><td class="r">${r.dc == null ? '-' : fmtN(r.dc)}</td><td class="r">${r.sb == null ? '-' : fmtN(r.sb)}</td></tr>`).join('')}</tbody></table></div><p class="hint">GA4 columns load by themselves after sign-in (the demo events must be mapped in Demo intelligence).</p>`;
@@ -954,16 +955,20 @@
     const summary = sm.map(([q, a, e]) => `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><b>${q}</b><div>${a}</div><small>${e}</small></div>`).join('');
     const topOpp = `<div class="tw"><table class="un-mini"><thead><tr><th>#</th><th>Section</th><th>Action</th><th class="r">Keywords</th><th class="r">Est. extra clicks</th></tr></thead><tbody>${pri.rows.slice(0, 10).map((r, i) => `<tr><td>${i + 1}</td><td><b>${esc(r.sec || '-')}</b></td><td>${esc(r.action)}</td><td class="r">${fmtN(r.n)}</td><td class="r">+${fmtN(r.gain)}</td></tr>`).join('')}</tbody></table></div><p class="hint">Top 10 recommended actions and top 10 opportunities are the same ranked list: estimated extra clicks (impressions x CTR gap). ${lk('Open the full list', { seg, t: 'priority' })}</p>`;
     const com = nb.filter(r => r.stage === 'BOFU').sort((a, c) => c.impr - a.impr).slice(0, 10);
+    const clk = new Map(M.pages.map(p => [nPath(p.p), p.clicks]));
+    const topLead = LI && LI.ok ? [...LI.m.entries()].sort((a, c) => c[1].t - a[1].t).slice(0, 10) : [];
+    const leadT = topLead.length ? `<div class="tw"><table class="un-mini"><thead><tr><th>Page where the lead came from</th><th class="r">Leads (all time)</th><th class="r">Last 28 days</th><th class="r">Official email</th><th class="r">GSC clicks (this period)</th></tr></thead><tbody>${topLead.map(([p, o]) => `<tr><td>${esc(p)} <small>${esc(leadKind(p))}</small></td><td class="r">${fmtN(o.t)}</td><td class="r">${fmtN(o.l28)}</td><td class="r">${fmtN(o.off)}</td><td class="r">${clk.has(p) ? fmtN(clk.get(p)) : '-'}</td></tr>`).join('')}</tbody></table></div><p class="hint">From the lead sheet snapshot (updated ${esc(LI.upd)}, data through ${esc(LI.thr)}). A lead is credited to the page recorded on the lead row. Many B2B leads have no page recorded.</p>` : empty(LI && LI.ok ? 'No page-level leads for this scope.' : 'Loading the lead sheet snapshot...');
     const html = `<div class="ss-kpi">${kpi.map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>` +
       acc(true, 'target', 'indigo', 'Executive summary', 'Generated from the loaded data; each answer links to its evidence.', '5 answers', summary) +
       acc(true, 'target', 'green', 'B2B vs B2E', 'Same definitions for both segments.', '2 segments', cmpT) +
       acc(true, 'target', 'orange', 'Top 10 opportunities and actions', 'Ranked by estimated extra clicks.', Math.min(10, pri.rows.length) + ' items', pri.rows.length ? topOpp : empty('No ranked actions in the loaded data.')) +
+      acc(true, 'target', 'green', 'Top lead-generating pages', 'Where organic leads were recorded, from your lead sheet (B2E and B2B tabs).', topLead.length + ' pages', leadT) +
       acc(false, 'target', 'indigo', 'Top commercial queries', 'Non-branded queries with buying intent (BOFU), by impressions.', com.length + ' queries', com.length ? tbl('cc1', colsQ, com, 'impr') : empty('No commercial queries in the loaded data.'));
     return { html, ids: com.length ? ['cc1'] : [] };
   }
 
   // ── Page Intelligence profile ──
-  const PP_TABS = [['overview', 'Overview'], ['queries', 'Search queries'], ['questions', 'Questions & FAQs'], ['intent', 'Search intent'], ['rankings', 'Keyword rankings'], ['trend', 'Traffic trends'], ['funnel', 'Conversion funnel'], ['recs', 'Recommendations'], ['more', 'Other modules']];
+  const PP_TABS = [['overview', 'Overview'], ['queries', 'Search queries'], ['questions', 'Questions & FAQs'], ['intent', 'Search intent'], ['rankings', 'Keyword rankings'], ['trend', 'Traffic trends'], ['funnel', 'Conversion funnel'], ['leads', 'Lead quality'], ['recs', 'Recommendations'], ['more', 'Other modules']];
   function pageProfile(A, D, seg, P) {
     const u = P.get('u') || '', pt = P.get('pt') || 'overview', M = model(A, D, 'all', '');
     const row = pageRows(M).find(r => nPath(r.p) === u);
@@ -989,7 +994,14 @@
       else if (pt === 'intent') { const m = {}; nbq.forEach(r => { const o = m[r.stage] = m[r.stage] || { n: 0, impr: 0, clicks: 0 }; o.n++; o.impr += r.impr; o.clicks += r.clicks; }); h = note + `<div class="tw"><table class="un-mini"><thead><tr><th>Funnel stage (from query wording)</th><th class="r">Queries</th><th class="r">Impressions</th><th class="r">Clicks</th></tr></thead><tbody>${Object.entries(m).map(([k, o]) => `<tr><td><b>${esc(k)}</b></td><td class="r">${fmtN(o.n)}</td><td class="r">${fmtN(o.impr)}</td><td class="r">${fmtN(o.clicks)}</td></tr>`).join('')}</tbody></table></div><p class="hint">Intent is inferred from the words in each query (TOFU / MOFU / BOFU), not from Google.</p>`; }
       else if (pt === 'rankings') { const bk = [['1-3', 1, 3], ['4-10', 3, 10], ['11-20', 10, 20], ['21-50', 20, 50], ['51-100', 50, 100]]; h = note + `<div class="ss-kpi">${bk.map(([l, a, c]) => `<div><span>Position ${l}</span><b>${fmtN(nbq.filter(r => r.pos > a - (a === 1 ? 1 : 0) && r.pos <= c).length)}</b></div>`).join('')}</div><h3>Close to page one (positions 4-20)</h3>${qt(nbq.filter(r => r.pos > 3 && r.pos <= 20), 50)}`; }
       else if (pt === 'trend') { h = '<p>Loading weekly trend...</p>'; box.innerHTML = h; const t = await pageTrend(row.p, M.A).catch(() => ''); box.innerHTML = t || empty('Weekly trend needs live Search Console.'); return; }
-      else if (pt === 'funnel') { h = ga ? `<div class="ss-kpi"><div><span>GA4 organic sessions</span><b>${fmtN(ga.oSess)}</b></div><div><span>Demo clicks</span><b>${fmtN(ga.oClicks)}</b><small>${ga.oSess ? (ga.oSClicks / ga.oSess * 100).toFixed(2) + '% of sessions' : ''}</small></div><div><span>Form submissions</span><b>${fmtN(ga.oSubmit)}</b><small>${ga.oClicks ? (ga.oSubmit / ga.oClicks * 100).toFixed(0) + '% of clicks' : ''}</small></div><div><span>Bookings</span><b>${fmtN(ga.oBooking)}</b></div><div><span>Qualified leads, MQL, SQL</span><b>not connected</b></div></div><p class="hint">Where users drop off: compare each step with the one before. A demo click is not a booking.</p>` : empty('Open Conversion & Lead Intelligence > Demo intelligence once so GA4 is loaded, then come back.'); }
+      else if (pt === 'funnel') { h = ga ? `<div class="ss-kpi"><div><span>GA4 organic sessions</span><b>${fmtN(ga.oSess)}</b></div><div><span>Demo clicks</span><b>${fmtN(ga.oClicks)}</b><small>${ga.oSess ? (ga.oSClicks / ga.oSess * 100).toFixed(2) + '% of sessions' : ''}</small></div><div><span>Form submissions</span><b>${fmtN(ga.oSubmit)}</b><small>${ga.oClicks ? (ga.oSubmit / ga.oClicks * 100).toFixed(0) + '% of clicks' : ''}</small></div><div><span>Bookings</span><b>${fmtN(ga.oBooking)}</b></div><div><span>Leads (sheet snapshot)</span><b>${LI && LI.ok && LI.m.get(nPath(row.p)) ? fmtN(LI.m.get(nPath(row.p)).t) : '-'}</b></div><div><span>MQL, SQL</span><b>not connected</b></div></div><p class="hint">Where users drop off: compare each step with the one before. A demo click is not a booking.</p>` : empty('Open Conversion & Lead Intelligence > Demo intelligence once so GA4 is loaded, then come back.'); }
+      else if (pt === 'leads') {
+        const o = LI && LI.ok ? LI.m.get(nPath(row.p)) : null;
+        if (!LI || !LI.ok) h = '<p>Loading the lead sheet snapshot...</p>';
+        else if (!o) h = empty('No leads are recorded against this page in the lead sheet snapshot (updated ' + LI.upd + ', through ' + LI.thr + ').');
+        else { const n = o.w.length, end = new Date((o.through || LI.thr) + 'T00:00:00Z'), ls = o.w.map((_, i) => { const e = new Date(end - (n - 1 - i) * 7 * 864e5), b = new Date(e - 6 * 864e5); return [i === n - 1 ? 'Latest' : 'W' + (i + 1), b.toISOString().slice(5, 10) + '→' + e.toISOString().slice(5, 10)]; }), sh = P.get('n') === 'all' ? 0 : Math.max(0, n - 6);
+          h = `<div class="ss-kpi">${[['Leads (all time)', fmtN(o.t)], ['Last 28 days', fmtN(o.l28) + (o.p28 ? dl(o.l28, o.p28, 'n') : '')], ['Official email', fmtN(o.off) + ' (' + (o.t ? Math.round(o.off / o.t * 100) : 0) + '%)'], ['Campus email', fmtN(o.camp)], ['Other / personal', fmtN(o.non)], ['Qualified, MQL, SQL', 'not connected']].map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div><h3>Leads per week</h3>${barsHtml(o.w.slice(sh), ls.slice(sh), '#8B5CF6', fmtN)}<p class="hint">Lead type is the email type recorded on the lead row. The sheet has no qualified / MQL / SQL stage, so lead quality here means official vs campus vs personal email. Snapshot updated ${esc(LI.upd)}, through ${esc(LI.thr)}.</p>`; }
+      }
       else if (pt === 'recs') {
         const R = [], ex = p => M.exp(p) || 0;
         nbq.filter(r => r.pos > 3 && r.pos <= 10 && r.impr >= 30).slice(0, 5).forEach(r => R.push(['Push to top 3', `"${r.q}" is at position ${(+r.pos).toFixed(1)} with ${fmtN(r.impr)} impressions`, 'Strengthen the section that answers it, add internal links with that anchor.']));
@@ -1020,6 +1032,23 @@
       if (DMPst !== st) { demoReport(A, D, 'all', c, map, st, '', () => { }); DMPst = st; }
     } catch (e) { DEMO_STATE = 'GA4 error'; }
   }
+
+
+  // ── Lead intelligence: lead sheet snapshots (B2E + B2B tabs) joined to landing pages ──
+  var LI = null;
+  function leadIdx(seg) {
+    const files = []; if (seg !== 'b2b') files.push('leads-data.json'); if (seg !== 'b2e') files.push('leads-b2b-data.json');
+    const m = new Map(), tot = { t: 0, off: 0, camp: 0, non: 0, l28: 0, p28: 0 }; let ok = true, upd = '', thr = '';
+    files.forEach(f => {
+      const d = ldLoad(f); if (!d) { ok = false; return; }
+      upd = !upd || d.updated < upd ? d.updated : upd; thr = !thr || d.through < thr ? d.through : thr;
+      ['t', 'off', 'camp', 'non'].forEach(k => { tot[k] += (d.total && d.total[k]) || 0; });
+      const aw = d.allW || [], l4 = aw.slice(-4).reduce((a, b) => a + b, 0), p4 = aw.slice(-8, -4).reduce((a, b) => a + b, 0); tot.l28 += l4; tot.p28 += p4; (tot.parts = tot.parts || []).push({ k: f.indexOf('b2b') >= 0 ? 'B2B' : 'B2E', l: l4, p: p4 });
+      d.pages.forEach(r => { if (!r.p || r.p.charAt(0) !== '/') return; const k = nPath(r.p), o = m.get(k) || { t: 0, off: 0, camp: 0, non: 0, l28: 0, p28: 0, w: [], through: d.through }; ['t', 'off', 'camp', 'non'].forEach(x => { o[x] += r[x] || 0; }); const w = r.w || []; o.l28 += w.slice(-4).reduce((a, b) => a + b, 0); o.p28 += w.slice(-8, -4).reduce((a, b) => a + b, 0); w.forEach((v, i) => { o.w[i] = (o.w[i] || 0) + v; }); m.set(k, o); });
+    });
+    return { ok, m, tot, upd, thr };
+  }
+  function leadCol(k, l) { return { k: 'ld_' + k, l, r: 1, f: r => { if (!LI || !LI.ok) return '-'; const o = LI.m.get(nPath(r.p || r.path)); return o ? fmtN(o[k]) : '0'; }, csv: r => { if (!LI || !LI.ok) return ''; const o = LI.m.get(nPath(r.p || r.path)); return o ? o[k] : 0; } }; }
 
   const bsw = () => `<div class="ss-tabs" style="margin:0 0 8px"><span style="align-self:center;font-size:13px;opacity:.7;margin-right:4px">Traffic:</span>${[['nb', 'Non-branded'], ['all', 'Overall'], ['br', 'Branded']].map(([k, l]) => `<a class="${curB() === k ? 'on' : ''}" style="${curB() === k ? 'font-weight:800' : 'font-weight:500'}" href="${href(Object.assign({}, Object.fromEntries(fp()), { b: k }))}">${l}</a>`).join('')}</div>`;
 
@@ -1076,6 +1105,7 @@
     setTimeout(() => { buildNav(); buildScope(); }, 0);
     css();
     demoAuto(A, D);
+    LI = leadIdx(curSc());
     Object.keys(TABLES).filter(k => k.startsWith('t-ss')).forEach(k => delete TABLES[k]);
     const L0 = ensureQP(D || (A && A.data) || {});
     const P = fp(), seg0 = ['all', 'b2b', 'b2e', 'deep', 'trends', 'genai', 'leads', 'leadsb2b', 'jobfunnel', 'soon', 'settings'].includes(P.get('seg')) ? P.get('seg') : 'all', seg = ['all', 'b2b', 'b2e'].includes(seg0) ? curSc() : seg0, sec = P.get('s') || '', tab = P.get('t') || 'overview';
