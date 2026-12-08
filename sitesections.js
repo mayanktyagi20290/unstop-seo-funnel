@@ -743,17 +743,20 @@
       .then(r => { st.rows = gaRowsOf(r).map(o => ({ ev: o.eventName, count: o.eventCount, users: o.totalUsers })); st.status = 'done'; rr(); }).catch(e => { st.status = 'error'; st.err = String(e && e.message || e); rr(); });
     return st;
   }
-  function demoLoad(c, map) {
+  const gaBlocked = () => { try { const q = +localStorage.getItem('un:ga-quota') || 0; return q > Date.now() ? q : 0; } catch (z) { return 0; } };
+  const gaBlockMsg = q => 'GA4 hourly quota is used up, so requests are paused until ' + new Date(q).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' to avoid burning more quota. Use Refresh GA4 data to retry earlier.';
+  function demoLoad(c, map, lean) {
     const names = [].concat(map.click, map.submit, map.booking, map.contact);
-    const k = demoKey(c.pid, c.start, c.end) + '|' + names.slice().sort().join(','); let st = DM.data.get(k); if (st) return st;
+    const k = demoKey(c.pid, c.start, c.end) + '|' + names.slice().sort().join(',') + (lean ? '|lean' : ''); let st = DM.data.get(k); if (st) return st;
     st = { status: 'loading', ev: [], sess: [], err: '', notes: [] }; DM.data.set(k, st);
+    { const q = gaBlocked(); if (q) { st.status = 'error'; st.err = gaBlockMsg(q); return st; } }
     const lpF = { filter: { fieldName: 'landingPagePlusQueryString', stringFilter: { matchType: 'CONTAINS', value: '/employers', caseSensitive: false } } };
-    const dims = ['date', 'landingPagePlusQueryString', 'sessionDefaultChannelGroup', 'sessionSourceMedium', 'deviceCategory', 'sessionCampaignName'].map(name => ({ name }));
+    const dims = (lean ? ['date', 'landingPagePlusQueryString', 'sessionDefaultChannelGroup'] : ['date', 'landingPagePlusQueryString', 'sessionDefaultChannelGroup', 'sessionSourceMedium', 'deviceCategory', 'sessionCampaignName']).map(name => ({ name }));
     const rep = (dimensions, metrics, filt) => c.GA.runReport(c.pid, { dateRanges: [{ startDate: c.start, endDate: c.end }], dimensions, metrics: metrics.map(name => ({ name })), dimensionFilter: filt, limit: 100000, pages: 3, keepEmptyRows: false });
-    const evP = names.length ? rep(dims.concat([{ name: 'eventName' }]), ['sessions', 'totalUsers', 'eventCount', 'keyEvents', 'engagementRate'], { andGroup: { expressions: [lpF, { filter: { fieldName: 'eventName', inListFilter: { values: names } } }] } }) : Promise.resolve({ rows: [] });
+    const evP = names.length ? rep(dims.concat([{ name: 'eventName' }]), lean ? ['sessions', 'totalUsers', 'eventCount'] : ['sessions', 'totalUsers', 'eventCount', 'keyEvents', 'engagementRate'], { andGroup: { expressions: [lpF, { filter: { fieldName: 'eventName', inListFilter: { values: names } } }] } }) : Promise.resolve({ rows: [] });
     // engagementRate is not combinable with every dimension set; fall back without it, and say so
-    const sessP = rep(dims, ['sessions', 'totalUsers', 'engagementRate', 'keyEvents'], lpF).catch(e => { st.notes.push('Sessions report ran without engagementRate/keyEvents: ' + (e.message || e)); return rep(dims, ['sessions', 'totalUsers'], lpF); });
-    Promise.all([evP, sessP]).then(([e, s]) => { st.ev = gaRowsOf(e); st.sess = gaRowsOf(s); st.truncated = (e.rowCount > st.ev.length) || (s.rowCount > st.sess.length); st.status = 'done'; rr(); }).catch(x => { st.status = 'error'; st.err = String(x && x.message || x); rr(); });
+    const sessP = (lean ? rep(dims, ['sessions', 'totalUsers'], lpF) : rep(dims, ['sessions', 'totalUsers', 'engagementRate', 'keyEvents'], lpF)).catch(e => { st.notes.push('Sessions report ran without engagementRate/keyEvents: ' + (e.message || e)); return rep(dims, ['sessions', 'totalUsers'], lpF); });
+    Promise.all([evP, sessP]).then(([e, s]) => { try { localStorage.removeItem('un:ga-quota'); } catch (z) { } st.ev = gaRowsOf(e); st.sess = gaRowsOf(s); st.truncated = (e.rowCount > st.ev.length) || (s.rowCount > st.sess.length); st.status = 'done'; rr(); }).catch(x => { st.status = 'error'; st.err = String(x && x.message || x); if (/quota|rate-limit|exhaust|429/i.test(st.err)) { try { localStorage.setItem('un:ga-quota', String(Date.now() + 60 * 60 * 1000)); } catch (z) { } } rr(); });
     return st;
   }
   function demoTab(A, D, scope) {
@@ -892,15 +895,16 @@
   // ── Refresh GA4 + Job board funnel (listing flow) ──
   const JF = new Map();
   const refHtml = () => `<p><button class="btn" id="ss-ga-ref" title="Clears cached GA4 results and pulls fresh data">Refresh GA4 data</button> <small class="hint">Re-reads the demo and job-board numbers from GA4 now.</small></p>`;
-  const refBind = () => { const b = document.getElementById('ss-ga-ref'); if (b) b.onclick = () => { DM.disc.clear(); DM.data.clear(); JF.clear(); DMPst = null; rr(); }; };
+  const refBind = () => { const b = document.getElementById('ss-ga-ref'); if (b) b.onclick = () => { try { localStorage.removeItem('un:ga-quota'); } catch (z) { } DM.disc.clear(); DM.data.clear(); JF.clear(); DMPst = null; rr(); }; };
   const JSTEPS = [['Chose type', ['listing_type_select', 'job_postmanually_listing']], ['Filled the listing', ['ai_listing_step_view', 'listing_step_view']], ['Clicked Publish', ['listing_publish_click']], ['Posted (submitted for review)', ['listing_published']]];
   const jtype = v => /intern/i.test(v || '') ? 'internship' : /job/i.test(v || '') ? 'job' : '';
   function jfLoad(c) {
     const k = c.pid; let st = JF.get(k); if (st) return st;
     st = { status: 'loading', tot: null, wk: null, mo: null, err: '', at: null }; JF.set(k, st);
+    { const qb = gaBlocked(); if (qb) { st.status = 'error'; st.err = gaBlockMsg(qb); return st; } }
     const q = (per, i) => c.GA.runReport(c.pid, { dateRanges: [{ startDate: '182daysAgo', endDate: 'today' }], dimensions: (per ? [{ name: per }] : []).concat([{ name: 'customEvent:listing_type' }]), metrics: [{ name: 'totalUsers' }, { name: 'eventCount' }], dimensionFilter: { filter: { fieldName: 'eventName', inListFilter: { values: JSTEPS[i][1] } } }, limit: 10000 }).then(r => gaRowsOf(r));
     const all = per => Promise.all(JSTEPS.map((_, i) => q(per, i)));
-    Promise.all([all(null), all('isoYearIsoWeek'), all('yearMonth')]).then(([t, w, m]) => { st.tot = t; st.wk = w; st.mo = m; st.at = new Date(); st.status = 'done'; rr(); }).catch(e => { st.status = 'error'; st.err = String(e && e.message || e); rr(); });
+    Promise.all([all(null), all('isoYearIsoWeek'), all('yearMonth')]).then(([t, w, m]) => { st.tot = t; st.wk = w; st.mo = m; st.at = new Date(); st.status = 'done'; rr(); }).catch(e => { st.status = 'error'; st.err = String(e && e.message || e); if (/quota|rate-limit|exhaust|429/i.test(st.err)) { try { localStorage.setItem('un:ga-quota', String(Date.now() + 60 * 60 * 1000)); } catch (z) { } } rr(); });
     return st;
   }
   function jobFunnel(A, D) {
@@ -1104,9 +1108,11 @@
     try {
       const c = demoCtx(A, D); DEMO_STATE = ''; DEMO_ERR = '';
       if (!c.GA || !c.GA.token()) { DEMO_STATE = 'Connect GA4'; return; }
+      let qb = 0; try { qb = +localStorage.getItem('un:ga-quota') || 0; } catch (z) { }
+      if (qb > Date.now()) { DEMO_STATE = 'GA4 error'; DEMO_ERR = 'GA4 hourly quota is used up, so auto-load is paused until ' + new Date(qb).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' to avoid burning more quota. Use Refresh GA4 data on Demo Performance to retry earlier.'; return; }
       if (!c.pid) { DEMO_STATE = 'Set GA4 property'; return; }
       const map = mapLoad(c.pid); if (!(map.click.length || map.submit.length || map.booking.length || map.contact.length)) { DEMO_STATE = 'Map demo events'; return; }
-      const st = demoLoad(c, map);
+      const st = demoLoad(c, map, true);
       if (st.status === 'loading') { DEMO_STATE = 'Loading GA4...'; return; }
       if (st.status === 'error') { DEMO_STATE = 'GA4 error'; DEMO_ERR = st.err || ''; return; }
       if (DMPst !== st) { demoReport(A, D, 'all', c, map, st, '', () => { }); DMPst = st; }
