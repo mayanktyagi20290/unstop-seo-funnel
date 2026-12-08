@@ -283,9 +283,9 @@
     const pq = new Map(); M.QA.forEach(q => q.pages.forEach(p => { const a = pq.get(p.p) || []; a.push({ q: q.q, impr: p.impr, clicks: p.clicks, pos: p.pos, brand: q.brand }); pq.set(p.p, a); }));
     return M.pages.map(r => {
       const all = (pq.get(r.p) || []).sort((a, b) => b.impr - a.impr), nb = all.filter(x => !x.brand);
-      const top = (nb.length ? nb : all).slice(0, 5).map(x => x.q + ' (#' + x.pos.toFixed(0) + ')').join(' | ') + (nb.length ? '' : all.length ? ' [branded only]' : '');
+      const top = nb.slice(0, 5).map(x => x.q + ' (#' + x.pos.toFixed(0) + ')').join(' | ');
       const tags = []; if (r.pos > 3 && r.pos <= 10) tags.push('Push to top 3'); if (r.pos > 10 && r.pos <= 20) tags.push('Move to page 1'); if (r.pos <= 10 && r.impr >= 100 && M.exp(r.pos) > 0 && r.ctr < M.exp(r.pos) * 0.7) tags.push('Rewrite title/meta'); if (r.impr >= 300 && r.clicks <= 2) tags.push('Fix intent');
-      return { ...r, top, nq: all.length, opp: tags.join(' + ') };
+      return { ...r, top, nq: nb.length, opp: tags.join(' + ') };
     });
   }
   // click "All queries": every query for that page straight from Search Console (up to 500), not just the loaded rows
@@ -300,9 +300,9 @@
       if (src && src.pageQueries && src.start && src.end) { try { rows = await src.pageQueries(url, src.start, src.end); live = true; } catch (err) { rows = null; } }
       if (!rows) rows = M.qp.filter(r => r.p === url).map(r => ({ q: r.q, clicks: r.clicks, impr: r.impr, pos: r.pos }));
       rows = rows.map(r => ({ ...r, ctr: r.impr ? r.clicks / r.impr * 100 : 0, brand: M.A.isBrand ? M.A.isBrand(r.q) : false })).sort((x, y) => y.impr - x.impr);
-      const nb = rows.filter(r => !r.brand), bq = rows.length - nb.length;
-      box.innerHTML = `<div class="panel" style="margin-top:14px"><div class="panel-h"><h2>${esc(name)}</h2></div><div class="panel-b"><p class="meta">${rows.length} queries${live ? ' from Search Console for the selected dates (up to 500 by impressions)' : ' from the loaded data'}; ${bq} branded. Non-branded first.</p>
-        <div class="tw"><table><thead><tr><th>Query</th><th class="r">Clicks</th><th class="r">Impressions</th><th class="r">CTR</th><th class="r">Position</th><th>Funnel</th></tr></thead><tbody>${nb.concat(rows.filter(r => r.brand)).slice(0, 500).map(r => `<tr><td style="white-space:normal;min-width:260px">${esc(r.q)}${r.brand ? ' <small>(branded)</small>' : ''}</td><td class="r">${fmtN(r.clicks)}</td><td class="r">${fmtN(r.impr)}</td><td class="r">${r.ctr.toFixed(1)}%</td><td class="r">${(+r.pos).toFixed(1)}</td><td>${stageOf(r.q)}</td></tr>`).join('')}</tbody></table></div></div></div>`;
+      const all0 = rows, nb = rows.filter(r => !r.brand), bq = rows.length - nb.length; rows = nb;
+      box.innerHTML = `<div class="panel" style="margin-top:14px"><div class="panel-h"><h2>${esc(name)}</h2></div><div class="panel-b"><p class="meta">${nb.length} non-branded queries${live ? ' from Search Console for the selected dates (up to 500 by impressions)' : ' from the loaded data'}; ${bq} branded queries left out.</p>
+        <div class="tw"><table><thead><tr><th>Query</th><th class="r">Clicks</th><th class="r">Impressions</th><th class="r">CTR</th><th class="r">Position</th><th>Funnel</th></tr></thead><tbody>${nb.slice(0, 500).map(r => `<tr><td style="white-space:normal;min-width:260px">${esc(r.q)}</td><td class="r">${fmtN(r.clicks)}</td><td class="r">${fmtN(r.impr)}</td><td class="r">${r.ctr.toFixed(1)}%</td><td class="r">${(+r.pos).toFixed(1)}</td><td>${stageOf(r.q)}</td></tr>`).join('')}</tbody></table></div></div></div>`;
       box.scrollIntoView({ block: 'nearest' });
     });
   }
