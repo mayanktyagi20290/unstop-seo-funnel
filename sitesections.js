@@ -299,6 +299,22 @@
     });
   }
   // click "All queries": every query for that page straight from Search Console (up to 500), not just the loaded rows
+
+  const barsHtml = (vals, labs, color, fmt) => { const mx = Math.max(...vals, 1); return `<div style="overflow-x:auto;padding-bottom:6px"><div style="display:flex;align-items:flex-end;min-width:max-content;gap:2px">${vals.map((y, i) => { const prev = i ? vals[i - 1] : null, ch = prev ? (y - prev) / prev * 100 : null; return `<div style="flex:0 0 70px;text-align:center;font-family:Inter,system-ui,sans-serif"><div style="font-size:13px;font-weight:700;color:#111827">${fmt(y)}</div><div style="font-size:11px;height:14px;color:${ch == null ? 'transparent' : ch >= 0 ? '#188038' : '#d93025'}">${ch == null ? '-' : (ch >= 0 ? '+' : '') + ch.toFixed(0) + '%'}</div><div style="height:${Math.max(3, y / mx * 100)}px;background:${color};border-radius:4px 4px 0 0;margin:2px 12px 0"></div><div style="border-top:2px solid #cfd6df;padding-top:4px;font-size:12px;font-weight:700;color:#111827">${labs[i][0]}</div><div style="font-size:10px;color:#5f6b7a">${labs[i][1]}</div></div>`; }).join('')}</div></div>`; };
+  async function pageTrend(url, A) {
+    const src = window.CW_SOURCE; if (!src || !src.gsc || !src.end) return '';
+    const BV = curB(), end = new Date(src.end + 'T00:00:00Z'), iso = d => d.toISOString().slice(0, 10), start = new Date(end - 118 * 864e5), brx = (A.brandRx || /unstop/i).source;
+    const fl = [{ dimension: 'page', operator: 'equals', expression: url }];
+    const pull = async mode => { const f = fl.concat(mode === 'nb' ? [{ dimension: 'query', operator: 'excludingRegex', expression: brx }] : []); const d = await src.gsc.query({ startDate: iso(start), endDate: src.end, type: 'web', dimensions: ['date'], rowLimit: 1000, dimensionFilterGroups: [{ groupType: 'and', filters: f }] }); return d.rows || []; };
+    const acc = (rows, sg, m) => rows.forEach(r => { const n = Math.floor((end - new Date(r.keys[0] + 'T00:00:00Z')) / 864e5 / 7), o = m.get(n) || { c: 0, i: 0 }; o.c += sg * r.clicks; o.i += sg * r.impressions; m.set(n, o); });
+    const m = new Map();
+    if (BV === 'all') acc(await pull('all'), 1, m); else if (BV === 'nb') acc(await pull('nb'), 1, m); else { acc(await pull('all'), 1, m); acc(await pull('nb'), -1, m); }
+    const ws = []; for (let n = 16; n >= 0; n--) ws.push(n);
+    const lab = n => { const e = new Date(end - n * 7 * 864e5), b = new Date(e - 6 * 864e5); return [n === 0 ? 'Latest' : 'W' + (17 - n), iso(b).slice(5) + '→' + iso(e).slice(5)]; };
+    const labs = ws.map(lab), cv = ws.map(n => (m.get(n) || { c: 0 }).c), iv = ws.map(n => (m.get(n) || { i: 0 }).i);
+    return `<h3 style="margin:12px 0 4px">Weekly clicks (${BV === 'nb' ? 'non-branded' : BV === 'br' ? 'branded' : 'all'})</h3>${barsHtml(cv, labs, '#34a853', fmtN)}<h3 style="margin:12px 0 4px">Weekly impressions</h3>${barsHtml(iv, labs, '#4285f4', fmtN)}`;
+  }
+
   function wirePd(M) {
     const view = document.getElementById('view'); if (!view) return;
     view.addEventListener('click', async e => {
@@ -314,6 +330,7 @@
       box.innerHTML = `<div class="panel" style="margin-top:14px"><div class="panel-h"><h2>${esc(name)}</h2></div><div class="panel-b"><p class="meta">${nb.length} non-branded queries${live ? ' from Search Console for the selected dates (up to 500 by impressions)' : ' from the loaded data'}; ${bq} branded queries left out.</p>
         <div class="tw"><table><thead><tr><th>Query</th><th class="r">Clicks</th><th class="r">Impressions</th><th class="r">CTR</th><th class="r">Position</th><th>Funnel</th></tr></thead><tbody>${nb.slice(0, 500).map(r => `<tr><td style="white-space:normal;min-width:260px">${esc(r.q)}</td><td class="r">${fmtN(r.clicks)}</td><td class="r">${fmtN(r.impr)}</td><td class="r">${r.ctr.toFixed(1)}%</td><td class="r">${(+r.pos).toFixed(1)}</td><td>${stageOf(r.q)}</td></tr>`).join('')}</tbody></table></div></div></div>`;
       box.scrollIntoView({ block: 'nearest' });
+      pageTrend(url, M.A).then(h => { const pb = box.querySelector('.panel-b'); if (pb && h) pb.insertAdjacentHTML('afterbegin', h); }).catch(() => { });
     });
   }
 
