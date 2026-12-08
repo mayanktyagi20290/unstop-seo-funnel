@@ -57,6 +57,38 @@
   });
   // top bar hint button
   function topBtn() { const a = document.querySelector('.top-actions'); if (!a || $('shell-k')) return; const b = document.createElement('button'); b.id = 'shell-k'; b.type = 'button'; b.className = 'top-btn'; b.title = 'Search pages, queries and modules (Ctrl/Cmd+K or /)'; b.textContent = 'Search ⌘K'; b.style.cssText = 'margin-right:8px;cursor:pointer;background:transparent;border:1px solid #293244;border-radius:8px;color:inherit;padding:7px 12px;font-size:13px'; b.onclick = open; a.insertBefore(b, a.firstChild); }
+
+  // ── AI analysis drawer: Ask Unstop SEO beside the current screen ──
+  let dr;
+  const hp = () => { const h = location.hash, i = h.indexOf('?'); return new URLSearchParams(i >= 0 ? h.slice(i + 1) : ''); };
+  function ctxLine() { const P = hp(), u = P.get('u'), t = P.get('t'), s = P.get('s'); return u ? 'Page: ' + decodeURIComponent(u) : s ? 'Section: ' + s : 'Scope: ' + ((P.get('sc') || 'all') === 'all' ? 'Employers' : (P.get('sc') || '').toUpperCase()) + (t ? ' · ' + t : ''); }
+  function drawAns(q) {
+    const C = window.CW_SS, CP = window.CW_COPILOT, box = dr.querySelector('.dr-out'); if (!C || !CP) { location.hash = 'ask?q=' + encodeURIComponent(q); closeDr(); return; }
+    let ans = null; try { ans = CP.answer(q, { A: C.A, D: C.D, P: null, tasks: [], inspections: null }); } catch (e) { ans = null; }
+    if (!ans) { box.innerHTML = '<p>That is not one of the questions Unstop SEO answers directly yet. Try one of the examples below.</p>'; return; }
+    const li = r => `<li>${r.href ? `<a href="${esc(r.href)}"><b>${esc(r.label)}</b></a>` : `<b>${esc(r.label)}</b>`}<small>${esc(r.metric || '')}</small>${r.action ? `<p>${esc(r.action)}</p>` : ''}</li>`;
+    box.innerHTML = `<h3>${esc(ans.title)}</h3><small>${esc(ans.source)} · ${esc(ans.period)}</small><p>${esc(ans.summary)}</p>${(ans.evidence || []).length ? '<h4>Evidence</h4><ul>' + ans.evidence.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : ''}${ans.rows.length ? '<h4>Top ' + Math.min(5, ans.rows.length) + ' of ' + ans.rows.length + '</h4><ol>' + ans.rows.slice(0, 5).map(li).join('') + '</ol>' : ''}${(ans.limits || []).length ? '<p class="dr-lim"><b>Limits:</b> ' + ans.limits.map(esc).join(' ') + '</p>' : ''}<a class="btn-quiet" href="#ask?q=${encodeURIComponent(q)}">Open full answer</a>`;
+  }
+  function openDr() {
+    const CP = window.CW_COPILOT; if (!CP || !window.CW_SS) return false;
+    if (!dr) {
+      const st = document.createElement('style'); st.textContent = '#aidr{position:fixed;top:0;right:0;bottom:0;width:min(420px,100vw);z-index:900;background:var(--surface);border-left:1px solid var(--line);box-shadow:-12px 0 32px rgba(0,0,0,.4);display:flex;flex-direction:column;font-size:13px}#aidr[hidden]{display:none}#aidr header{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:flex-start;gap:8px}#aidr header b{font-size:14px}#aidr header small{display:block;color:var(--muted);margin-top:2px}#aidr .dr-b{padding:12px 16px;overflow:auto;flex:1}#aidr form{display:flex;gap:6px;margin-bottom:8px}#aidr input{flex:1;min-width:0;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text)}#aidr .dr-ex{display:flex;flex-direction:column;gap:4px;margin:8px 0}#aidr .dr-ex a{color:var(--muted);text-decoration:none;padding:4px 8px;border:1px solid var(--line);border-radius:6px}#aidr .dr-out ul,#aidr .dr-out ol{padding-left:18px;margin:4px 0}#aidr .dr-out li small{display:block;color:var(--muted)}#aidr .dr-lim{color:var(--muted)}';
+      document.head.appendChild(st);
+      dr = document.createElement('aside'); dr.id = 'aidr'; dr.hidden = true; dr.setAttribute('aria-label', 'Ask Unstop SEO');
+      dr.innerHTML = '<header><div><b>Ask Unstop SEO</b><small class="dr-c"></small></div><button type="button" class="btn-quiet dr-x" aria-label="Close">x</button></header><div class="dr-b"><form><input placeholder="Ask about your data..." aria-label="Question" maxlength="300"><button class="btn-primary" type="submit">Ask</button></form><div class="dr-out"></div><div class="dr-ex"></div></div>';
+      document.body.appendChild(dr);
+      dr.querySelector('.dr-x').onclick = closeDr;
+      dr.querySelector('form').onsubmit = e => { e.preventDefault(); const v = dr.querySelector('input').value.trim(); if (v) drawAns(v); };
+      dr.querySelector('.dr-ex').onclick = e => { const a = e.target.closest('a'); if (!a) return; e.preventDefault(); dr.querySelector('input').value = a.textContent; drawAns(a.textContent); };
+    }
+    dr.querySelector('.dr-c').textContent = ctxLine();
+    dr.querySelector('.dr-ex').innerHTML = '<small>Examples</small>' + CP.EXAMPLES.slice(0, 6).map(x => '<a href="#">' + esc(x) + '</a>').join('');
+    dr.hidden = false; dr.querySelector('input').focus(); return true;
+  }
+  function closeDr() { if (dr) dr.hidden = true; }
+  document.addEventListener('click', e => { const a = e.target.closest('a.top-ask'); if (a && openDr()) e.preventDefault(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && dr && !dr.hidden) closeDr(); });
+  window.addEventListener('hashchange', () => { if (dr && !dr.hidden) dr.querySelector('.dr-c').textContent = ctxLine(); });
   function init() { css(); brand(); ensureToggle(); topBtn(); }
   setInterval(init, 1000); init();
 })();
