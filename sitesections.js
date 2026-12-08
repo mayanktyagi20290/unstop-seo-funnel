@@ -1026,7 +1026,8 @@
     window.CW_NOTES = [...crit.map(r => ({ t: nm(r).replace(/&[a-z#0-9]+;/g, '') + ' lost ' + fmtN(-r.chg) + ' clicks', s: fmtN(r.prevClicks) + ' to ' + fmtN(r.clicks) + ' vs previous period', h: href({ seg, t: 'page', u: nPath(r.p) }) })), ...convRisk.slice(0, 3).map(r => ({ t: r.p.replace('/employers', '') + ': conversion risk', s: r.t, h: href({ seg, t: 'page', u: nPath(r.p), pt: 'conv' }) })), ...(DEMO_STATE && DEMO_STATE !== 'Loading GA4...' ? [{ t: 'GA4: ' + DEMO_STATE, s: 'Demo and lead numbers are not loaded', h: href({ seg: 'settings' }) }] : [])];
     const SRC = window.CW_SOURCE || {}, live = SRC.kind === 'api', fd = d => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }), rng2 = SRC.start && SRC.end ? fd(SRC.start) + ' – ' + fd(SRC.end) : 'loaded dates';
     const pill = (l, sc2) => `<a class="hp ${curSc() === sc2 ? 'on' : ''}" href="${href({ seg: seg === 'all' || seg === 'b2b' || seg === 'b2e' ? sc2 : seg, sc: sc2 })}">${l}</a>`;
-    const hero = `<section class="cc-hero"><div><span class="hb">unstop.com/employers</span><h2>Understand your search growth.<br><span>Turn organic demand into qualified leads.</span></h2><p>One intelligence workspace for Unstop Employers SEO, AEO, conversion and revenue performance.</p></div><div class="hc">${pill('Overall Employers', 'all')}${pill('B2B', 'b2b')}${pill('B2E', 'b2e')}<span class="hp">${esc(rng2)}</span><span class="hp"><span class="dot" style="background:${live ? '#169B62' : '#E8A317'}"></span>${live ? 'Search Console live' : 'Sample data'}</span><span class="hp"><span class="dot" style="background:${gh ? '#169B62' : '#98A2B3'}"></span>${gh ? 'GA4 connected' : 'GA4: ' + esc(DEMO_STATE || 'not connected')}</span></div></section>`;
+    const gerr = DEMO_STATE === 'GA4 error' ? (() => { const e = DEMO_ERR || '', why = /401|UNAUTHENTICATED|invalid.*(credential|token)|expired/i.test(e) ? 'Your Google sign-in has expired (it lasts about an hour). Reconnect in Settings.' : /403|PERMISSION|insufficient|forbidden|not have/i.test(e) ? 'This Google account has no access to the GA4 property, or the Analytics Data API is not enabled for it.' : /429|quota|exhaust/i.test(e) ? 'GA4 quota reached. Wait a few minutes and refresh.' : /dimension|metric|custom/i.test(e) ? 'A GA4 dimension or event is not registered. Check the event mapping in Demo Performance.' : 'Open Settings to reconnect or check the property id.'; return `<div class="ss-note" style="margin:0 0 12px"><b>GA4 error:</b> ${esc(e.slice(0, 220))}<br>${esc(why)} <a href="${href({ seg: 'settings' })}">Open Settings</a></div>`; })() : '';
+    const hero = gerr + `<section class="cc-hero"><div><span class="hb">unstop.com/employers</span><h2>Understand your search growth.<br><span>Turn organic demand into qualified leads.</span></h2><p>One intelligence workspace for Unstop Employers SEO, AEO, conversion and revenue performance.</p></div><div class="hc">${pill('Overall Employers', 'all')}${pill('B2B', 'b2b')}${pill('B2E', 'b2e')}<span class="hp">${esc(rng2)}</span><span class="hp"><span class="dot" style="background:${live ? '#169B62' : '#E8A317'}"></span>${live ? 'Search Console live' : 'Sample data'}</span><span class="hp"><span class="dot" style="background:${gh ? '#169B62' : '#98A2B3'}"></span>${gh ? 'GA4 connected' : 'GA4: ' + esc(DEMO_STATE || 'not connected')}</span></div></section>`;
     const ccTop = hero + stripFn() + trendRow + '<div class="cc-h">Business performance</div>' + bizRow + '<div class="cc-h">Priority intelligence</div>' + prio + acts + '<div class="cc-h">Detail</div>';
     const html = ccTop +
       acc(false, 'target', 'indigo', 'Executive summary', 'Generated from the loaded data; each answer links to its evidence.', '5 answers', summary) +
@@ -1098,16 +1099,16 @@
 
 
   // fill the GA4 demo totals (DMP) by itself, so Command Center, Landing pages and Page profiles show demo numbers without opening Demo intelligence first
-  var DMPst = null, DEMO_STATE = '';
+  var DMPst = null, DEMO_STATE = '', DEMO_ERR = '';
   function demoAuto(A, D) {
     try {
-      const c = demoCtx(A, D); DEMO_STATE = '';
+      const c = demoCtx(A, D); DEMO_STATE = ''; DEMO_ERR = '';
       if (!c.GA || !c.GA.token()) { DEMO_STATE = 'Connect GA4'; return; }
       if (!c.pid) { DEMO_STATE = 'Set GA4 property'; return; }
       const map = mapLoad(c.pid); if (!(map.click.length || map.submit.length || map.booking.length || map.contact.length)) { DEMO_STATE = 'Map demo events'; return; }
       const st = demoLoad(c, map);
       if (st.status === 'loading') { DEMO_STATE = 'Loading GA4...'; return; }
-      if (st.status === 'error') { DEMO_STATE = 'GA4 error'; return; }
+      if (st.status === 'error') { DEMO_STATE = 'GA4 error'; DEMO_ERR = st.err || ''; return; }
       if (DMPst !== st) { demoReport(A, D, 'all', c, map, st, '', () => { }); DMPst = st; }
     } catch (e) { DEMO_STATE = 'GA4 error'; }
   }
