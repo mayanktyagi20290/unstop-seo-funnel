@@ -1579,3 +1579,9 @@ body{background-image:radial-gradient(900px 420px at 85% -80px,rgba(124,92,255,.
 :root[data-theme="light"] #flt-bar{background:#fff}
 :root[data-theme="light"] #flt-bar #ss-scope{background:#F1F2F6}
 :root[data-theme="light"] #flt-bar #ss-scope button.on{background:#12141C!important}
+:root[data-theme="light"] .cc-hero{background:transparent!important;border:0!important;box-shadow:none!important;padding:4px 0!important;margin:0 0 10px!important}
+:root[data-theme="light"] .cc-hero h2,:root[data-theme="light"] .cc-hero .cc-title{font-size:26px;letter-spacing:-.02em;color:#12141C}
+:root[data-theme="light"] .cc-hero h2 span{color:inherit;-webkit-text-fill-color:currentColor;background:none}
+:root[data-theme="light"] .cc-hero p{color:#6B7080;margin:4px 0 0}
+:root[data-theme="light"] .cc-k{border-top:1px solid #E7E8EE!important;box-shadow:none}
+:root[data-theme="light"] .cc-k::before,:root[data-theme="light"] .cc-k::after{display:none!important}
