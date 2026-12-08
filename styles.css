@@ -1517,3 +1517,10 @@ body{background-image:radial-gradient(900px 420px at 85% -80px,rgba(124,92,255,.
 .cc-sp{width:100%;height:30px;margin-top:6px;display:block}
 .cc-k a{color:inherit;text-decoration:none}
 :root[data-theme="light"] #ss-scope button.on,:root[data-theme="light"] #ss-scope .on{background:#7057D9!important;color:#fff!important;border-color:#7057D9!important}
+/* light theme: soften hard dark borders from the earlier dark-first styles */
+:root[data-theme="light"] .ss-kpi>div,:root[data-theme="light"] .ss-tabs a,:root[data-theme="light"] #shell-k,:root[data-theme="light"] #shell-theme,:root[data-theme="light"] #shell-bell,:root[data-theme="light"] .tc-menu summary,:root[data-theme="light"] .btn-quiet,:root[data-theme="light"] #shell-row button,:root[data-theme="light"] .ss-pill,:root[data-theme="light"] .ss-bsw a,:root[data-theme="light"] .ss-bsw button{border-color:#E8EAF1!important;color:#3B4259;background:#fff}
+:root[data-theme="light"] .ss-kpi>div{box-shadow:0 1px 2px rgba(32,36,58,.04),0 6px 18px rgba(112,87,217,.05);border-radius:14px}
+:root[data-theme="light"] .ss-tabs a:hover,:root[data-theme="light"] #shell-k:hover{border-color:#7057D9!important;color:#5B43C4}
+:root[data-theme="light"] .ss-tabs a.on{color:#fff!important;background:#7057D9!important;border-color:#7057D9!important}
+:root[data-theme="light"] .ss-kpi>div b{color:#20243A}
+:root[data-theme="light"] .btn{border:1px solid #E8EAF1;border-radius:8px;background:#fff;color:#3B4259;padding:6px 12px;font-weight:600;cursor:pointer}:root[data-theme="light"] .btn:hover{border-color:#7057D9;color:#5B43C4}
