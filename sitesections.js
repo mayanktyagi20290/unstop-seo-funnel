@@ -45,7 +45,7 @@
   const fp = () => { const h = location.hash, i = h.indexOf('?'); return new URLSearchParams(i >= 0 ? h.slice(i + 1) : ''); };
   const curB = () => { const b = fp().get('b'); return ['nb', 'all', 'br'].includes(b) ? b : 'nb'; };
   const href = o => '#sitesec?' + new URLSearchParams(Object.entries(Object.assign({ b: curB() }, o)).filter(([, v]) => v)).toString();
-  const SEGS = [['all', 'Overall'], ['b2b', 'B2B SEO'], ['b2e', 'B2E SEO'], ['trends', 'Weekly / Monthly'], ['deep', 'Deep Dive']];
+  const SEGS = [['all', 'Overall'], ['b2b', 'B2B SEO'], ['b2e', 'B2E SEO'], ['trends', 'Weekly / Monthly'], ['genai', 'Gen AI / AEO'], ['deep', 'Deep Dive']];
 
   function css() {
     if (document.getElementById('ss-css')) return;
@@ -555,16 +555,57 @@
     return { html: sel + note + `<div class="ss-kpi">${kp.map(([l, v]) => `<div><span>${gran === 'month' ? (lastPart ? 'Last full month' : 'Latest month') : 'Latest week'}: ${l}</span><b>${v}</b></div>`).join('')}</div><h3 style="margin:14px 0 4px">Clicks</h3>${chart(all, 'clicks', '#34a853')}<h3 style="margin:14px 0 4px">Impressions</h3>${chart(all, 'impr', '#4285f4')}<h3 style="margin:14px 0 4px">CTR %</h3>${chart(all, 'ctr', '#f29900')}` + tb('clicks', 'Clicks') + tb('impr', 'Impressions') };
   }
 
+
+  // ── Gen AI / AEO: import of the Search Console "Generative AI" report CSV exports (no API confirmed) ──
+  const GK = 'un:genai-csv';
+  const csvRows = t => { const out = []; let row = [], cur = '', q = false; t = t.replace(/^﻿/, ''); for (let i = 0; i < t.length; i++) { const c = t[i]; if (q) { if (c === '"') { if (t[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; } else if (c === '"') q = true; else if (c === ',') { row.push(cur); cur = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(cur); out.push(row); row = []; cur = ''; } else cur += c; } if (cur || row.length) { row.push(cur); out.push(row); } return out.filter(r => r.some(x => x.trim())); };
+  const num = x => { const v = parseFloat(String(x || '').replace(/[,%\s]/g, '')); return isFinite(v) ? v : 0; };
+  function parseGenai(text, name) {
+    const R = csvRows(text); if (R.length < 2) return null; const h = R[0].map(x => x.trim().toLowerCase());
+    const ci = h.findIndex(x => /click/.test(x)), ii = h.findIndex(x => /impression/.test(x));
+    const pi = h.findIndex(x => /page|url/.test(x)), di = h.findIndex(x => /date/.test(x)), ki = h.findIndex(x => /countr/.test(x)), vi = h.findIndex(x => /device/.test(x));
+    if (ci < 0 || ii < 0) return null;
+    const kind = pi >= 0 ? 'pages' : di >= 0 ? 'dates' : ki >= 0 ? 'countries' : vi >= 0 ? 'devices' : null; if (!kind) return null;
+    const ix = pi >= 0 ? pi : di >= 0 ? di : ki >= 0 ? ki : vi;
+    return { kind, name, rows: R.slice(1).map(r => ({ k: (r[ix] || '').trim(), clicks: num(r[ci]), impr: num(r[ii]) })).filter(r => r.k) };
+  }
+  const gLoad = () => { try { return JSON.parse(localStorage.getItem(GK) || '{}'); } catch (e) { return {}; } };
+  const gSave = o => { try { localStorage.setItem(GK, JSON.stringify(o)); } catch (e) { } };
+  function genai() {
+    const G = gLoad(), pg = G.pages, dt = G.dates;
+    const up = `<div class="ss-note"><b>How to load data:</b> in Search Console open the <b>Generative AI</b> performance report, pick the dates, then use Export (CSV) on the <b>Pages</b> tab (and optionally Dates, Countries, Devices). Upload the file(s) here. Data stays in this browser only. This report excludes the Gemini app, and no API for it is confirmed.<br><br><input type="file" id="ss-gai-f" accept=".csv" multiple> <button class="btn" id="ss-gai-x">Clear imported data</button><div id="ss-gai-m" style="margin-top:6px"></div></div>`;
+    let body = '';
+    if (pg) {
+      const bySec = new Map(), pages = [];
+      pg.rows.forEach(r => { const path = pathOnly(r.k), sg = segOf(path); const o = { p: r.k, path, sec: sg ? sectionOf(path) : 'Other (not /employers/)', seg: sg || '', clicks: r.clicks, impr: r.impr, ctr: r.impr ? r.clicks / r.impr * 100 : 0 }; pages.push(o); const a = bySec.get(o.sec) || { sec: o.sec, clicks: 0, impr: 0, pages: 0 }; a.clicks += o.clicks; a.impr += o.impr; a.pages++; bySec.set(o.sec, a); });
+      const sr = [...bySec.values()].map(o => ({ ...o, ctr: o.impr ? o.clicks / o.impr * 100 : 0 })).sort((a, b) => b.impr - a.impr);
+      const scols = [{ k: 'sec', l: 'Section', cls: 'q', f: r => `<b>${esc(r.sec)}</b>`, csv: r => r.sec }, { k: 'pages', l: 'Pages', r: 1, f: r => fmtN(r.pages), csv: r => r.pages }, C.clicks, C.impr, C.ctr];
+      const pcols = [{ k: 'p', l: 'Page', cls: 'q', f: r => `<a href="${esc(r.p)}" target="_blank" rel="noopener nofollow">${esc(r.path)}</a>`, csv: r => r.p }, { k: 'sec', l: 'Section', f: r => esc(r.sec), csv: r => r.sec }, C.clicks, C.impr, C.ctr];
+      const emp = pages.filter(r => r.seg), tot = { clicks: sum(emp, 'clicks'), impr: sum(emp, 'impr') };
+      body += `<p class="hint">Source: ${esc(pg.name)} (imported ${esc(pg.at || '')}). Generative AI report: Clicks, Impressions, CTR from AI features in Search.</p><div class="ss-kpi"><div><span>/employers/ pages cited</span><b>${fmtN(emp.length)}</b></div><div><span>Clicks (employers)</span><b>${fmtN(tot.clicks)}</b></div><div><span>Impressions (employers)</span><b>${fmtN(tot.impr)}</b></div><div><span>All pages in file</span><b>${fmtN(pages.length)}</b></div></div>` +
+        acc(true, 'target', 'indigo', 'By section', 'Where AI features show your /employers/ pages.', sr.length + ' sections', tbl('gs', scols, sr, 'impr')) + acc(true, 'target', 'green', 'Pages', 'Pages in AI features, most impressions first.', pages.length + ' pages', tbl('gp', pcols, pages.sort((a, b) => b.impr - a.impr), 'impr', 'Filter pages'));
+    } else body += empty('No Pages export imported yet.');
+    if (dt) { const m = new Map(); dt.rows.forEach(r => { const wk = r.k.slice(0, 7); const o = m.get(wk) || { c: 0, i: 0 }; o.c += r.clicks; o.i += r.impr; m.set(wk, o); }); const ks = [...m.keys()].sort(); body += `<h3 style="margin:14px 0 4px">Monthly impressions in AI features (from Dates export)</h3>${barsHtml(ks.map(k => m.get(k).i), ks.map(k => [k, '']), '#4285f4', fmtN)}<h3 style="margin:14px 0 4px">Monthly clicks</h3>${barsHtml(ks.map(k => m.get(k).c), ks.map(k => [k, '']), '#34a853', fmtN)}`; }
+    [['countries', 'Countries'], ['devices', 'Devices']].forEach(([k, l]) => { const d = G[k]; if (d) body += `<h3 style="margin:14px 0 4px">${l}</h3><div class="tw"><table class="un-mini"><thead><tr><th>${l.slice(0, -1)}</th><th class="r">Clicks</th><th class="r">Impressions</th></tr></thead><tbody>${d.rows.sort((a, b) => b.impr - a.impr).slice(0, 30).map(r => `<tr><td>${esc(r.k)}</td><td class="r">${fmtN(r.clicks)}</td><td class="r">${fmtN(r.impr)}</td></tr>`).join('')}</tbody></table></div>`; });
+    return { html: up + body, ids: pg ? ['gs', 'gp'] : [], mount() {
+      draw(pg ? ['gs', 'gp'] : []);
+      const f = document.getElementById('ss-gai-f'), m = document.getElementById('ss-gai-m'), x = document.getElementById('ss-gai-x');
+      if (f) f.onchange = async () => { const o = gLoad(), msgs = []; for (const file of f.files) { const p = parseGenai(await file.text(), file.name); if (p) { p.at = new Date().toISOString().slice(0, 10); o[p.kind] = p; msgs.push(file.name + ': ' + p.kind + ' (' + p.rows.length + ' rows)'); } else msgs.push(file.name + ': not recognised (needs Page/Date/Country/Device + Clicks + Impressions columns)'); } gSave(o); if (m) m.textContent = msgs.join(' | '); setTimeout(() => window.dispatchEvent(new HashChangeEvent('hashchange')), 400); };
+      if (x) x.onclick = () => { gSave({}); window.dispatchEvent(new HashChangeEvent('hashchange')); };
+    } };
+  }
+
   const bsw = () => `<div class="ss-tabs" style="margin:0 0 8px"><span style="align-self:center;font-size:13px;opacity:.7;margin-right:4px">Traffic:</span>${[['nb', 'Non-branded'], ['all', 'Overall'], ['br', 'Branded']].map(([k, l]) => `<a class="${curB() === k ? 'on' : ''}" style="${curB() === k ? 'font-weight:800' : 'font-weight:500'}" href="${href(Object.assign({}, Object.fromEntries(fp()), { b: k }))}">${l}</a>`).join('')}</div>`;
   V.sitesec = (A, D) => {
     css();
     Object.keys(TABLES).filter(k => k.startsWith('t-ss')).forEach(k => delete TABLES[k]);
     const L0 = ensureQP(D || (A && A.data) || {});
-    const P = fp(), seg = ['all', 'b2b', 'b2e', 'deep', 'trends'].includes(P.get('seg')) ? P.get('seg') : 'all', sec = P.get('s') || '', tab = P.get('t') || 'overview';
+    const P = fp(), seg = ['all', 'b2b', 'b2e', 'deep', 'trends', 'genai'].includes(P.get('seg')) ? P.get('seg') : 'all', sec = P.get('s') || '', tab = P.get('t') || 'overview';
     const tabs = `<div class="ss-tabs">${SEGS.map(([k, l]) => `<a class="${seg === k ? 'on' : ''}" href="${href({ seg: k })}">${l}</a>`).join('')}</div>`;
     const intro = bsw() + head('Site Sections', 'The /employers/ inventory by product section: Overall = B2B + B2E, with no URL counted twice. Dates follow the picker at the top.');
-    if (seg !== 'trends' && L0 && L0.status === 'loading') return { html: intro + tabs + empty('Loading employer queries and the previous period from Search Console (up to 100k rows, can take a minute)...'), mount() { } };
+    if (seg !== 'trends' && seg !== 'genai' && L0 && L0.status === 'loading') return { html: intro + tabs + empty('Loading employer queries and the previous period from Search Console (up to 100k rows, can take a minute)...'), mount() { } };
     const warn = L0 && L0.status === 'error' ? empty('Could not load employer queries from Search Console (' + L0.err + '). Showing only what the main report already loaded.') : '';
+    if (seg === 'genai') { const r = genai(); return { html: intro + tabs + r.html, mount: r.mount }; }
     if (seg === 'trends') { const r = trends(P, A); return { html: intro + tabs + warn + r.html, mount() { } }; }
     if (seg === 'deep') { const dseg = ['all', 'b2b', 'b2e'].includes(P.get('d')) ? P.get('d') : 'all'; const r = deep(A, D, dseg, sec); return { html: intro + tabs + warn + r.html, mount: r.mount }; }
     if (sec || ['queries', 'questions', 'rankings', 'priority'].includes(tab)) { const r = drill(A, D, seg, sec, tab); return { html: bsw() + warn + r.html, mount: r.mount }; }
