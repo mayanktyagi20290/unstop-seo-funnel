@@ -724,7 +724,7 @@
     document.querySelectorAll('.nav-grp').forEach(g => {
       const badge = g.querySelector('.nav-badge'); if (badge) badge.textContent = g.querySelectorAll('.nav-sec a').length;
       setNavGroup(g, g.classList.contains('un-grp'));
-      g.querySelector('.nav-group').addEventListener('click', () => setNavGroup(g, g.classList.contains('closed')));
+      const gb = g.querySelector('.nav-group'); if (gb) gb.addEventListener('click', () => setNavGroup(g, g.classList.contains('closed')));
     });
   })();
 
