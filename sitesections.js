@@ -1001,14 +1001,18 @@
   }
 
   // ── Page Intelligence profile ──
-  const PP_TABS = [['overview', 'Overview'], ['queries', 'Search queries'], ['questions', 'Questions & FAQs'], ['intent', 'Search intent'], ['rankings', 'Keyword rankings'], ['trend', 'Traffic trends'], ['funnel', 'Conversion funnel'], ['leads', 'Lead quality'], ['recs', 'Recommendations'], ['more', 'Other modules']];
+  const PP_TABS = [['overview', 'Overview'], ['queries', 'Search queries'], ['questions', 'Questions & FAQs'], ['intent', 'Search intent'], ['rankings', 'Keyword rankings'], ['trend', 'Traffic trends'], ['aeo', 'AEO & GEO'], ['funnel', 'Conversion funnel'], ['leads', 'Lead quality'], ['tech', 'Technical SEO'], ['comp', 'Competitors'], ['recs', 'Recommendations'], ['exp', 'Experiments'], ['hist', 'Change history']];
+  const PP_SOON = { aeo: ['AEO & GEO', 'Per-page AI-search citations and mentions. The Gen AI / AEO report has site-level data; per-page data needs a citation source (for example a Semrush or Profound export).'], tech: ['Technical SEO', 'Indexing, canonicals, schema, speed and crawl status for this URL. Needs a crawl / URL Inspection source that is not connected to this dashboard.'], comp: ['Competitors', 'Which competitors rank for this page\'s queries and how their pages compare. Needs a rank / competitor data source (for example Semrush).'], exp: ['Experiments', 'Title, meta and content tests with before/after results for this URL. The experiment log is not built yet, so nothing is shown instead of made-up results.'], hist: ['Change history', 'Edits made to this page (title, meta, content, links) lined up against traffic. Needs a change log or CMS feed that is not connected yet.'] };
   function pageProfile(A, D, seg, P) {
     const u = P.get('u') || '', pt = P.get('pt') || 'overview', M = model(A, D, 'all', '');
     const row = pageRows(M).find(r => nPath(r.p) === u);
     const back = `<p style="margin:0 0 6px"><a href="${href({ seg, t: 'pages' })}">← All landing pages</a></p>`;
     if (!row) return { html: back + empty('This page is not in the loaded Search Console data for the selected dates: ' + esc(u)), mount() { } };
     const tabs = `<div class="ss-tabs">${PP_TABS.map(([k, l]) => `<a class="${pt === k ? 'on' : ''}" href="${href({ seg, t: 'page', u, pt: k })}">${l}</a>`).join('')}</div>`;
-    const head = `<h2 style="margin:6px 0">${esc(pathOnly(row.p))} <small style="font-weight:500">${esc(String(segOf(pathOnly(row.p)) || '').toUpperCase())} · ${esc(row.sec || '')}</small></h2>`;
+    const src0 = window.CW_SOURCE, rng = src0 && src0.start && src0.end ? src0.start + ' to ' + src0.end : 'loaded dates', fullUrl = /^https?:/i.test(row.p) ? row.p : 'https://unstop.com' + pathOnly(row.p);
+    const chip = t => `<span class="ss-chip">${t}</span>`;
+    const head = `<h2 style="margin:6px 0">${esc(pathOnly(row.p))} <small style="font-weight:500">${esc(String(segOf(pathOnly(row.p)) || '').toUpperCase())} · ${esc(row.sec || '')}</small></h2><div class="ss-chips"><a href="${esc(fullUrl)}" target="_blank" rel="noopener nofollow">${esc(fullUrl)} ↗</a>${chip('Dates: ' + esc(rng))}${chip('Traffic: ' + (curB() === 'nb' ? 'Non-branded' : curB() === 'br' ? 'Branded' : 'Overall'))}${chip('Scope: ' + (curSc() === 'all' ? 'Employers' : curSc().toUpperCase()))}</div>`;
+    if (!document.getElementById('pp-css')) { const st = document.createElement('style'); st.id = 'pp-css'; st.textContent = '.ss-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px;font-size:12px}.ss-chips a{color:var(--muted);text-decoration:none;max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ss-chip{padding:2px 8px;border:1px solid var(--line);border-radius:999px;color:var(--muted)}.ss-tabs{flex-wrap:wrap}'; document.head.appendChild(st); }
     const mount = async () => {
       const box = document.getElementById('ss-pp'); if (!box) return;
       const src = window.CW_SOURCE; let rows = null, live = false;
@@ -1044,7 +1048,7 @@
         if (ga && ga.oSess >= 100 && !ga.oClicks) R.push(['Add a demo CTA', `${fmtN(ga.oSess)} organic sessions and zero demo clicks`, 'Add a visible demo CTA near the top and after the first section.']);
         if (ga && ga.oClicks >= 5 && ga.oSubmit / ga.oClicks < 0.2) R.push(['Fix the demo form', `${ga.oClicks} demo clicks but ${ga.oSubmit} submissions`, 'Shorten the form, check mobile and form errors.']);
         h = R.length ? `<div class="tw"><table class="un-mini"><thead><tr><th>Action</th><th>Evidence</th><th>What to do</th></tr></thead><tbody>${R.map(r => `<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('')}</tbody></table></div>` : empty('No rule-based recommendations for this page in the loaded data.');
-      } else h = `<div class="panel"><div class="panel-b"><p>These profile tabs need data sources that are not connected yet, so nothing is shown instead of invented numbers:</p><ul><li><b>AEO &amp; GEO:</b> per-page AI-search data (the Gen AI / AEO report has it by page; page-level link coming)</li><li><b>Technical SEO:</b> crawl, indexing and Core Web Vitals source</li><li><b>Content analysis, Internal links:</b> page crawl</li><li><b>Competitors:</b> rank-tracking / competitor source</li><li><b>Lead quality:</b> CRM lead stages (qualified, MQL, SQL)</li><li><b>Experiment history:</b> daily snapshot store</li></ul></div></div>`;
+      } else { const so = PP_SOON[pt] || ['This tab', 'Not available.']; h = `<div class="panel"><div class="panel-b"><h3>${esc(so[0])}: not connected</h3><p>${esc(so[1])}</p></div></div>`; }
       box.innerHTML = h;
     };
     return { html: back + head + tabs + '<div id="ss-pp"><p>Loading page data...</p></div>', mount };
