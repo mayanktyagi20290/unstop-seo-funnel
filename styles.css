@@ -1524,3 +1524,4 @@ body{background-image:radial-gradient(900px 420px at 85% -80px,rgba(124,92,255,.
 :root[data-theme="light"] .ss-tabs a.on{color:#fff!important;background:#7057D9!important;border-color:#7057D9!important}
 :root[data-theme="light"] .ss-kpi>div b{color:#20243A}
 :root[data-theme="light"] .btn{border:1px solid #E8EAF1;border-radius:8px;background:#fff;color:#3B4259;padding:6px 12px;font-weight:600;cursor:pointer}:root[data-theme="light"] .btn:hover{border-color:#7057D9;color:#5B43C4}
+.top-back{padding:6px 8px!important;min-width:0!important}
