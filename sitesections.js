@@ -58,7 +58,7 @@
 .ss-bar{height:4px;background:#1f3328;border-radius:3px;margin-top:10px}.ss-bar i{display:block;height:4px;background:#3ddc84;border-radius:3px}
 .ss-h{margin:18px 0 10px;color:#9db3a5;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
 .ss-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:8px 0 14px}.ss-kpi div{border:1px solid #2a3a31;border-radius:10px;padding:10px}.ss-kpi span{font-size:12px;opacity:.7;display:block}.ss-kpi b{font-size:20px;display:block}.ss-kpi small{display:block;font-size:12px;font-weight:400}
-.ss-note{border-left:3px solid #f29900;padding:8px 12px;margin:8px 0;background:#f2990014}.ss-sel{margin:0 0 12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}`;
+.tw:has(table[id^=t-ss-]){overflow-x:auto}table[id^=t-ss-]{min-width:1350px}table[id^=t-ss-] td:first-child,table[id^=t-ss-] th:first-child{min-width:300px;max-width:420px;white-space:normal;word-break:normal;overflow-wrap:break-word}table[id^=t-ss-] td,table[id^=t-ss-] th{white-space:nowrap}table[id^=t-ss-] td:first-child{white-space:normal}.ss-note{border-left:3px solid #f29900;padding:8px 12px;margin:8px 0;background:#f2990014}.ss-sel{margin:0 0 12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}`;
     document.head.appendChild(s);
   }
 
