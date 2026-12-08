@@ -791,7 +791,7 @@
     const num = (k, l, ok) => ({ k, l, r: 1, f: r => ok === false ? '-' : fmtN(r[k] || 0), csv: r => r[k] || 0 });
     const pc = [url, colSec, num('oSess', 'Organic sessions'), num('oClicks', 'Demo clicks', has.click), { k: 'ctr', l: 'Demo CTR', r: 1, f: r => has.click ? r.ctr.toFixed(2) + '%' : '-', csv: r => r.ctr.toFixed(2) }, num('oSubmit', 'Form submissions', has.submit), num('oBooking', 'Bookings', has.booking), num('oContact', 'Contact', has.contact)];
     const gc = [url, num('gcl', 'GSC clicks'), num('gim', 'GSC impressions'), { k: 'gpos', l: 'GSC position', r: 1, f: r => r.gpos ? r.gpos.toFixed(1) : '-', csv: r => r.gpos ? r.gpos.toFixed(1) : '' }, num('oSess', 'GA4 organic sessions'), { k: 'eng', l: 'GA4 engagement rate', r: 1, f: r => r.eng == null || !hasEng ? '-' : (r.eng * 100).toFixed(0) + '%', csv: r => r.eng == null ? '' : (r.eng * 100).toFixed(0) }, num('oClicks', 'Demo clicks', has.click), num('oSubmit', 'Demo submissions', has.submit)];
-    DMP = new Map(pages.map(r => [r.p, r]));
+    if (sc === 'all') DMP = new Map(pages.map(r => [r.p, r]));
     const pRows = pages.filter(r => r.oSess || r.oClicks || r.gim).sort((a, b) => b.oClicks - a.oClicks || b.oSess - a.oSess);
     const gRows = pages.filter(r => r.gim || r.oSess).sort((a, b) => b.gim - a.gim);
     // trends (organic + all), last 6 / all
@@ -854,7 +854,7 @@
   // ── Refresh GA4 + Job board funnel (listing flow) ──
   const JF = new Map();
   const refHtml = () => `<p><button class="btn" id="ss-ga-ref" title="Clears cached GA4 results and pulls fresh data">Refresh GA4 data</button> <small class="hint">Re-reads the demo and job-board numbers from GA4 now.</small></p>`;
-  const refBind = () => { const b = document.getElementById('ss-ga-ref'); if (b) b.onclick = () => { DM.disc.clear(); DM.data.clear(); JF.clear(); rr(); }; };
+  const refBind = () => { const b = document.getElementById('ss-ga-ref'); if (b) b.onclick = () => { DM.disc.clear(); DM.data.clear(); JF.clear(); DMPst = null; rr(); }; };
   const JSTEPS = [['Chose type', ['listing_type_select', 'job_postmanually_listing']], ['Filled the listing', ['ai_listing_step_view', 'listing_step_view']], ['Clicked Publish', ['listing_publish_click']], ['Posted (submitted for review)', ['listing_published']]];
   const jtype = v => /intern/i.test(v || '') ? 'internship' : /job/i.test(v || '') ? 'job' : '';
   function jfLoad(c) {
@@ -923,10 +923,10 @@
     const b = n => nb.filter(r => r.pos <= n).length;
     let gs = 0, gd = 0, gb = 0, gh = false; DMP.forEach((o, p) => { if (inScope(p, seg, '')) { gh = true; gs += o.oSess || 0; gd += o.oClicks || 0; gb += o.oSubmit || 0; } });
     const nc = '<span title="Needs CRM / lead-stage data, not connected">not connected</span>';
-    const kpi = [['Organic clicks', fmtN(tot.clicks) + cm(tot.clicks, pt && pt.clicks, 'n')], ['Organic impressions', fmtN(tot.impr) + cm(tot.impr, pt && pt.impr, 'n')], ['Avg CTR', tot.ctr.toFixed(1) + '%' + cm(tot.ctr, pt && pt.ctr, 'pct')], ['Avg position', tot.pos.toFixed(1) + cm(tot.pos, pt && pt.pos, 'pos')], ['Organic sessions (GA4)', M.sessions == null ? 'Connect GA4' : fmtN(M.sessions)], ['Unique ranking queries', fmtN(M.QA.length)], ['Top 3 keywords', fmtN(b(3))], ['Top 10 keywords', fmtN(b(10))], ['Top 20 keywords', fmtN(b(20))], ['Demo CTA clicks (organic)', gh ? fmtN(gd) : 'Open Demo intelligence'], ['Demo form submissions (organic)', gh ? fmtN(gb) : 'Open Demo intelligence'], ['Qualified leads / MQL / SQL', nc], ['Organic pipeline / revenue', nc]];
+    const kpi = [['Organic clicks', fmtN(tot.clicks) + cm(tot.clicks, pt && pt.clicks, 'n')], ['Organic impressions', fmtN(tot.impr) + cm(tot.impr, pt && pt.impr, 'n')], ['Avg CTR', tot.ctr.toFixed(1) + '%' + cm(tot.ctr, pt && pt.ctr, 'pct')], ['Avg position', tot.pos.toFixed(1) + cm(tot.pos, pt && pt.pos, 'pos')], ['Organic sessions (GA4)', M.sessions == null ? 'Connect GA4' : fmtN(M.sessions)], ['Unique ranking queries', fmtN(M.QA.length)], ['Top 3 keywords', fmtN(b(3))], ['Top 10 keywords', fmtN(b(10))], ['Top 20 keywords', fmtN(b(20))], ['Demo CTA clicks (organic)', gh ? fmtN(gd) : (DEMO_STATE || 'Open Demo intelligence')], ['Demo form submissions (organic)', gh ? fmtN(gb) : (DEMO_STATE || 'Open Demo intelligence')], ['Qualified leads / MQL / SQL', nc], ['Organic pipeline / revenue', nc]];
     // B2B vs B2E
     const cmp = ['b2b', 'b2e'].map(sg => { const m = model(A, D, sg, ''), t = fin({ clicks: sum(m.pages, 'clicks'), impr: sum(m.pages, 'impr'), pw: m.pages.reduce((a, r) => a + r.pos * r.impr, 0) }), q = m.QA.filter(r => !r.brand); let ss = 0, dc = 0, sb = 0, h = false; DMP.forEach((o, p) => { if (segOf(p) === sg) { h = true; ss += o.oSess || 0; dc += o.oClicks || 0; sb += o.oSubmit || 0; } }); return { seg: sg.toUpperCase(), pages: m.pages.length, clicks: t.clicks, impr: t.impr, ctr: t.ctr, pos: t.pos, t10: q.filter(r => r.pos <= 10).length, ss: h ? ss : null, dc: h ? dc : null, sb: h ? sb : null }; });
-    const cmpT = `<div class="tw"><table class="un-mini"><thead><tr><th>Segment</th><th class="r">Pages</th><th class="r">Clicks</th><th class="r">Impressions</th><th class="r">CTR</th><th class="r">Position</th><th class="r">Top 10 keywords</th><th class="r">GA4 organic sessions</th><th class="r">Demo clicks</th><th class="r">Submissions</th></tr></thead><tbody>${cmp.map(r => `<tr><td><b>${r.seg}</b></td><td class="r">${fmtN(r.pages)}</td><td class="r">${fmtN(r.clicks)}</td><td class="r">${fmtN(r.impr)}</td><td class="r">${r.ctr.toFixed(1)}%</td><td class="r">${r.pos.toFixed(1)}</td><td class="r">${fmtN(r.t10)}</td><td class="r">${r.ss == null ? '-' : fmtN(r.ss)}</td><td class="r">${r.dc == null ? '-' : fmtN(r.dc)}</td><td class="r">${r.sb == null ? '-' : fmtN(r.sb)}</td></tr>`).join('')}</tbody></table></div><p class="hint">GA4 columns fill once Demo intelligence has loaded in this session.</p>`;
+    const cmpT = `<div class="tw"><table class="un-mini"><thead><tr><th>Segment</th><th class="r">Pages</th><th class="r">Clicks</th><th class="r">Impressions</th><th class="r">CTR</th><th class="r">Position</th><th class="r">Top 10 keywords</th><th class="r">GA4 organic sessions</th><th class="r">Demo clicks</th><th class="r">Submissions</th></tr></thead><tbody>${cmp.map(r => `<tr><td><b>${r.seg}</b></td><td class="r">${fmtN(r.pages)}</td><td class="r">${fmtN(r.clicks)}</td><td class="r">${fmtN(r.impr)}</td><td class="r">${r.ctr.toFixed(1)}%</td><td class="r">${r.pos.toFixed(1)}</td><td class="r">${fmtN(r.t10)}</td><td class="r">${r.ss == null ? '-' : fmtN(r.ss)}</td><td class="r">${r.dc == null ? '-' : fmtN(r.dc)}</td><td class="r">${r.sb == null ? '-' : fmtN(r.sb)}</td></tr>`).join('')}</tbody></table></div><p class="hint">GA4 columns load by themselves after sign-in (the demo events must be mapped in Demo intelligence).</p>`;
     // executive summary (rule based, every line links to its evidence)
     const pr = pageRows(M).filter(r => r.chg != null), lose = pr.filter(r => r.chg < 0).sort((a, c) => a.chg - c.chg).slice(0, 3), gain = pr.filter(r => r.chg > 0).sort((a, c) => c.chg - a.chg).slice(0, 3);
     const nm = r => esc(pathOnly(r.p).replace('/employers', '') || '/employers');
@@ -994,6 +994,22 @@
     return { html: back + head + tabs + '<div id="ss-pp"><p>Loading page data...</p></div>', mount };
   }
 
+
+  // fill the GA4 demo totals (DMP) by itself, so Command Center, Landing pages and Page profiles show demo numbers without opening Demo intelligence first
+  var DMPst = null, DEMO_STATE = '';
+  function demoAuto(A, D) {
+    try {
+      const c = demoCtx(A, D); DEMO_STATE = '';
+      if (!c.GA || !c.GA.token()) { DEMO_STATE = 'Connect GA4'; return; }
+      if (!c.pid) { DEMO_STATE = 'Set GA4 property'; return; }
+      const map = mapLoad(c.pid); if (!(map.click.length || map.submit.length || map.booking.length || map.contact.length)) { DEMO_STATE = 'Map demo events'; return; }
+      const st = demoLoad(c, map);
+      if (st.status === 'loading') { DEMO_STATE = 'Loading GA4...'; return; }
+      if (st.status === 'error') { DEMO_STATE = 'GA4 error'; return; }
+      if (DMPst !== st) { demoReport(A, D, 'all', c, map, st, '', () => { }); DMPst = st; }
+    } catch (e) { DEMO_STATE = 'GA4 error'; }
+  }
+
   const bsw = () => `<div class="ss-tabs" style="margin:0 0 8px"><span style="align-self:center;font-size:13px;opacity:.7;margin-right:4px">Traffic:</span>${[['nb', 'Non-branded'], ['all', 'Overall'], ['br', 'Branded']].map(([k, l]) => `<a class="${curB() === k ? 'on' : ''}" style="${curB() === k ? 'font-weight:800' : 'font-weight:500'}" href="${href(Object.assign({}, Object.fromEntries(fp()), { b: k }))}">${l}</a>`).join('')}</div>`;
 
   // ── grouped sidebar ──
@@ -1048,6 +1064,7 @@
   V.sitesec = (A, D) => {
     setTimeout(() => { buildNav(); buildScope(); }, 0);
     css();
+    demoAuto(A, D);
     Object.keys(TABLES).filter(k => k.startsWith('t-ss')).forEach(k => delete TABLES[k]);
     const L0 = ensureQP(D || (A && A.data) || {});
     const P = fp(), seg0 = ['all', 'b2b', 'b2e', 'deep', 'trends', 'genai', 'leads', 'leadsb2b', 'jobfunnel', 'soon', 'settings'].includes(P.get('seg')) ? P.get('seg') : 'all', seg = ['all', 'b2b', 'b2e'].includes(seg0) ? curSc() : seg0, sec = P.get('s') || '', tab = P.get('t') || 'overview';
