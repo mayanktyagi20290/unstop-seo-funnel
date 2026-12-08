@@ -1454,3 +1454,14 @@ ol.steps{margin:0;padding-left:18px;display:grid;gap:3px}
 .sv-pagef{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:end;margin:0 0 12px}
 .sv-pagef .field{min-width:220px}.sv-pagef .field input{padding:7px 10px}
 .sv-pagef .flat{font-size:12.5px;align-self:center}
+
+/* table tools: columns, views, sticky header */
+.tw{max-height:72vh;overflow:auto}
+.tw table thead th{position:sticky;top:0;z-index:2;background:var(--surface);box-shadow:0 1px 0 var(--line)}
+.tc-wrap{display:inline-flex;gap:6px;align-items:center}
+.tc-menu{position:relative}.tc-menu summary{cursor:pointer;list-style:none;padding:5px 10px;border:1px solid var(--line);border-radius:6px;font-size:12.5px;background:var(--surface);color:var(--text)}
+.tc-menu summary::-webkit-details-marker{display:none}
+.tc-pop{position:absolute;z-index:20;top:calc(100% + 4px);left:0;min-width:210px;max-height:320px;overflow:auto;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);box-shadow:0 8px 24px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:4px;font-size:12.5px}
+.tc-pop label{display:flex;gap:6px;align-items:center;white-space:nowrap}
+.tc-v{display:flex;gap:6px;align-items:center;justify-content:space-between}.tc-v input{flex:1;min-width:0;padding:4px 6px}
+.tc-pop small{color:var(--muted)}

@@ -31,16 +31,23 @@
 
   // ── reusable table: sort, search, paginate, export ──
   const TABLES = {};
+  const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
+  const visCols = t => { const v = t.cols.filter(c => !t.hidden.has(c.k)); return v.length ? v : t.cols; };
+  const headHtml = t => '<tr>' + visCols(t).map(c => `<th${c.r ? ' class="r"' : ''}${c.sort !== false ? ` data-sort="${c.k}"` : ''} scope="col">${esc(c.l)}</th>`).join('') + '</tr>';
+  const menuHtml = id => { const t = TABLES[id]; return `<details class="tc-menu"><summary>Columns</summary><div class="tc-pop">${t.cols.map(c => `<label><input type="checkbox" data-tcv="${id}" value="${esc(c.k)}" ${t.hidden.has(c.k) ? '' : 'checked'}> ${esc(c.l)}</label>`).join('')}<button type="button" class="btn-quiet" data-tcreset="${id}">Show all</button></div></details>`; };
+  const viewsHtml = id => { const vs = lsGet('un:tv:' + id, {}), names = Object.keys(vs); return `<details class="tc-menu"><summary>Views</summary><div class="tc-pop">${names.map(n => `<div class="tc-v"><a href="#" data-tvload="${id}" data-n="${esc(n)}">${esc(n)}</a><button type="button" class="btn-quiet" data-tvdel="${id}" data-n="${esc(n)}" title="Delete view">x</button></div>`).join('') || '<small>No saved views yet.</small>'}<div class="tc-v"><input type="text" placeholder="Name this view" data-tvname="${id}" maxlength="40"><button type="button" class="btn-quiet" data-tvsave="${id}">Save</button></div><small>Saves filter text, sort and columns.</small></div></details>`; };
   function table(id, cols, rows, opt = {}) {
-    TABLES[id] = { cols, rows, opt, sort: opt.sort || null, dir: opt.dir === 1 ? 1 : -1, page: 0, q: '', filter: opt.filters ? {} : null };
+    TABLES[id] = { cols, rows, opt, sort: opt.sort || null, dir: opt.dir === 1 ? 1 : -1, page: 0, q: '', filter: opt.filters ? {} : null, hidden: new Set(lsGet('un:tc:' + id, [])) };
     const filters = (opt.filters || []).map(f => `<select data-tf="${id}" data-key="${f.key}" aria-label="${esc(f.label)}"><option value="">${esc(f.label)}: all</option>${f.options.map(o => `<option value="${esc(o[0])}">${esc(o[1])}</option>`).join('')}</select>`).join('');
     return `<div class="tools">
         ${opt.search !== false ? `<input type="search" data-ts="${id}" placeholder="${esc(opt.placeholder || 'Filter rows')}" aria-label="Filter rows">` : ''}
         ${filters}
+        <span class="tc-wrap" id="${id}-tc">${menuHtml(id)}${viewsHtml(id)}</span>
         ${opt.exportable !== false ? `<button class="btn-quiet" type="button" data-tx="${id}">Export CSV</button>` : ''}
         <span class="meta" id="${id}-meta"></span>
       </div>
-      <div class="tw"><table id="${id}"><thead><tr>${cols.map(c => `<th${c.r ? ' class="r"' : ''}${c.sort !== false ? ` data-sort="${c.k}"` : ''} scope="col">${esc(c.l)}</th>`).join('')}</tr></thead><tbody></tbody></table></div>
+      <div class="tw"><table id="${id}"><thead>${headHtml(TABLES[id])}</thead><tbody></tbody></table></div>
       <div class="pager" id="${id}-pager"></div>`;
   }
   function tableRows(id) {
@@ -59,9 +66,11 @@
     const pages = Math.max(1, Math.ceil(rows.length / size));
     t.page = Math.min(t.page, pages - 1);
     const slice = rows.slice(t.page * size, t.page * size + size);
+    el.querySelector('thead').innerHTML = headHtml(t);
+    const vc = visCols(t);
     el.querySelector('tbody').innerHTML = slice.length
-      ? slice.map(r => `<tr>${t.cols.map(c => `<td class="${c.cls || ''}${c.r ? ' r' : ''}">${c.f ? c.f(r) : esc(r[c.k])}</td>`).join('')}</tr>${t.opt.sub ? t.opt.sub(r) : ''}`).join('')
-      : `<tr><td colspan="${t.cols.length}" class="empty">${esc(t.opt.empty || 'Nothing matches these filters.')}</td></tr>`;
+      ? slice.map(r => `<tr>${vc.map(c => `<td class="${c.cls || ''}${c.r ? ' r' : ''}">${c.f ? c.f(r) : esc(r[c.k])}</td>`).join('')}</tr>${t.opt.sub ? t.opt.sub(r) : ''}`).join('')
+      : `<tr><td colspan="${vc.length}" class="empty">${esc(t.opt.empty || 'Nothing matches these filters.')}</td></tr>`;
     el.querySelectorAll('th[data-sort]').forEach(th => th.setAttribute('aria-sort', th.dataset.sort === t.sort ? (t.dir < 0 ? 'descending' : 'ascending') : 'none'));
     const meta = document.getElementById(id + '-meta'); if (meta) meta.textContent = `${rows.length.toLocaleString('en-US')} row${rows.length === 1 ? '' : 's'}`;
     const pager = document.getElementById(id + '-pager');
@@ -80,6 +89,17 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
   document.addEventListener('input', e => { const id = e.target.dataset.ts; if (id && TABLES[id]) { TABLES[id].q = e.target.value; TABLES[id].page = 0; drawTable(id); } });
+  const saveVis = id => lsSet('un:tc:' + id, [...TABLES[id].hidden]);
+  const refreshViews = id => { const w = document.getElementById(id + '-tc'); if (!w) return; const open = w.querySelector('details:nth-child(2)') && w.querySelector('details:nth-child(2)').open; w.children[1].outerHTML = viewsHtml(id); if (open) w.children[1].open = true; };
+  document.addEventListener('change', e => { const id = e.target.dataset.tcv; if (id && TABLES[id]) { const t = TABLES[id]; e.target.checked ? t.hidden.delete(e.target.value) : t.hidden.add(e.target.value); saveVis(id); drawTable(id); } });
+  document.addEventListener('click', e => {
+    const g = a => e.target.closest('[' + a + ']');
+    let b;
+    if ((b = g('data-tcreset'))) { const id = b.dataset.tcreset; TABLES[id].hidden.clear(); saveVis(id); b.closest('.tc-pop').querySelectorAll('input').forEach(i => i.checked = true); drawTable(id); return; }
+    if ((b = g('data-tvsave'))) { const id = b.dataset.tvsave, inp = b.parentNode.querySelector('input'), n = inp.value.trim(); if (!n) return; const t = TABLES[id], vs = lsGet('un:tv:' + id, {}); vs[n] = { q: t.q, sort: t.sort, dir: t.dir, hidden: [...t.hidden], f: t.filter || null }; lsSet('un:tv:' + id, vs); refreshViews(id); return; }
+    if ((b = g('data-tvdel'))) { const id = b.dataset.tvdel, vs = lsGet('un:tv:' + id, {}); delete vs[b.dataset.n]; lsSet('un:tv:' + id, vs); refreshViews(id); return; }
+    if ((b = g('data-tvload'))) { e.preventDefault(); const id = b.dataset.tvload, v = lsGet('un:tv:' + id, {})[b.dataset.n], t = TABLES[id]; if (!v || !t) return; t.q = v.q || ''; t.sort = v.sort; t.dir = v.dir; t.hidden = new Set(v.hidden || []); if (v.f && t.filter) t.filter = { ...v.f }; t.page = 0; saveVis(id); const w = document.getElementById(id + '-tc'); if (w) { w.children[0].outerHTML = menuHtml(id); const box = w.closest('.panel, .panel-b, div') && document.querySelector('[data-ts="' + id + '"]'); if (box) box.value = t.q; if (t.filter) document.querySelectorAll('[data-tf="' + id + '"]').forEach(sl => sl.value = t.filter[sl.dataset.key] || ''); } drawTable(id); return; }
+  });
   document.addEventListener('change', e => { const id = e.target.dataset.tf; if (id && TABLES[id]) { TABLES[id].filter[e.target.dataset.key] = e.target.value; TABLES[id].page = 0; drawTable(id); } });
   document.addEventListener('click', e => {
     const th = e.target.closest('th[data-sort]');
