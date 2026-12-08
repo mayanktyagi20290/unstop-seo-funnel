@@ -888,6 +888,29 @@
     return { html: connect + refHtml() + note + cards + ctl + bars + tb, mount: refBind };
   }
 
+
+  const MOD = {
+    'Technical SEO': 'Crawl and index status, Core Web Vitals, canonicals, schema, redirects and internal-link health per employer page. Needs a crawl source (site audit, Search Console indexing and PageSpeed data) that is not connected yet.',
+    'Competitor Intelligence': 'Which competitors rank for your employer topics, their pages, SERP features and movements. Needs a rank/competitor data source (for example Semrush) that is not connected yet.',
+    'SEO Experiments': 'Log an SEO change on a page, set a before/after window and measure whether clicks, demo clicks and qualified leads moved. Needs the daily snapshot store, which is the next data layer to build.'
+  };
+  function soonView(P) {
+    const m = P.get('m') || 'This module';
+    return { html: `<div class="panel"><div class="panel-h"><h2>${esc(m)}</h2></div><div class="panel-b"><p>${esc(MOD[m] || 'Planned module.')}</p><p class="hint">Not built yet. Nothing is shown here instead of invented data. Modules that already work: Growth Command Center (Sections), Search, Page, Question, Keyword, AEO, Conversion and Lead, Content, Action Center, Reports.</p></div></div>`, mount() { } };
+  }
+  function settingsView(A, D) {
+    const c = demoCtx(A, D), ov = ovrAll(), ks = Object.keys(ov);
+    const rows = ks.length ? `<div class="tw"><table class="un-mini"><thead><tr><th>Page path</th><th>Forced to</th><th></th></tr></thead><tbody>${ks.map(k => `<tr><td>${esc(k)}</td><td>${esc(ov[k].toUpperCase())}</td><td><button class="btn" data-rm="${esc(k)}">Remove</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="hint">No manual overrides. Pages are auto classified by the B2B URL pattern; change one from the B2B / B2E dropdown in Page Intelligence.</p>';
+    const gsc = window.CW_SOURCE && window.CW_SOURCE.kind === 'api';
+    const html = `<div class="panel"><div class="panel-h"><h2>Integrations and data freshness</h2></div><div class="panel-b"><div class="ss-kpi"><div><span>Search Console</span><b>${gsc ? 'Live' : 'Sample / file'}</b></div><div><span>GSC date range</span><b style="font-size:14px">${esc((c.D0.start || '-') + ' to ' + (c.D0.end || '-'))}</b></div><div><span>GA4 sign-in</span><b>${c.GA && c.GA.token() ? 'Connected' : 'Not connected'}</b></div><div><span>GA4 property</span><b>${esc(c.pid || 'not set')}</b></div></div>
+      <p>${c.GA && !c.GA.token() ? '<button class="btn-primary" id="ss-st-conn">Connect GA4</button> ' : ''}<input id="ss-st-pid" placeholder="GA4 property ID" value="${esc(c.pid || '')}"> <button class="btn" id="ss-st-pset">Save property</button></p>${refHtml()}
+      <p class="hint">Event mapping (demo click, form, booking, contact) lives in Conversion &amp; Lead Intelligence &gt; Demo intelligence. Sign-in tokens stay in this browser tab only. Lead sheets are snapshots with a last-updated stamp on their own pages.</p></div></div>
+      <div class="panel" style="margin-top:14px"><div class="panel-h"><h2>B2B / B2E classification overrides</h2></div><div class="panel-b">${rows}</div></div>`;
+    const mount = () => { refBind(); const cb = document.getElementById('ss-st-conn'); if (cb) cb.onclick = () => c.GA.signIn().then(() => rr()).catch(() => { }); const ps = document.getElementById('ss-st-pset'); if (ps) ps.onclick = () => { const v = (document.getElementById('ss-st-pid').value || '').replace(/\D/g, ''); if (v) { try { localStorage.setItem('un:demo-prop', v); } catch (e) { } DM.disc.clear(); DM.data.clear(); JF.clear(); rr(); } };
+      document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { const m = ovrAll(); delete m[b.dataset.rm]; try { localStorage.setItem('un:seg-ovr', JSON.stringify(m)); } catch (e) { } rr(); }); };
+    return { html, mount };
+  }
+
   const bsw = () => `<div class="ss-tabs" style="margin:0 0 8px"><span style="align-self:center;font-size:13px;opacity:.7;margin-right:4px">Traffic:</span>${[['nb', 'Non-branded'], ['all', 'Overall'], ['br', 'Branded']].map(([k, l]) => `<a class="${curB() === k ? 'on' : ''}" style="${curB() === k ? 'font-weight:800' : 'font-weight:500'}" href="${href(Object.assign({}, Object.fromEntries(fp()), { b: k }))}">${l}</a>`).join('')}</div>`;
 
   // ── grouped sidebar ──
@@ -895,9 +918,11 @@
   function buildScope() {
     const box = document.getElementById('ss-scope'); if (!box) return;
     if (!document.getElementById('ss-scope-css')) { const st = document.createElement('style'); st.id = 'ss-scope-css'; st.textContent = '#ss-scope{display:inline-flex;gap:2px;padding:3px;border:1px solid #d5dbe3;border-radius:999px;background:#fff;margin-right:6px}#ss-scope button{border:0;background:none;padding:6px 14px;border-radius:999px;font-size:14px;font-weight:500;cursor:pointer;color:inherit}#ss-scope button.on{background:#1fa059;color:#fff;font-weight:800}'; document.head.appendChild(st); }
+    if (!document.getElementById('ss-dark-css')) { const st = document.createElement('style'); st.id = 'ss-dark-css'; st.textContent = ':root[data-theme="dark"] #ss-scope{background:#171D29;border-color:#293244}:root[data-theme="dark"] #ss-scope button{color:#C3CAD8}:root[data-theme="dark"] #ss-scope button.on{background:#8B5CF6;color:#fff}'; document.head.appendChild(st); }
     const sc = curSc();
     box.innerHTML = [['all', 'Employers'], ['b2b', 'B2B'], ['b2e', 'B2E']].map(([k, l]) => `<button type="button" data-sc="${k}" class="${sc === k ? 'on' : ''}" title="Whole dashboard follows this scope">${l}</button>`).join('');
-    box.onclick = e => { const b = e.target.closest('[data-sc]'); if (!b) return; const v = b.dataset.sc; try { localStorage.setItem('un:scope', v); } catch (x) { } const P = fp(); P.set('sc', v); P.delete('s'); if (['all', 'b2b', 'b2e'].includes(P.get('seg'))) P.set('seg', v); const nh = '#sitesec?' + P.toString(); if (location.hash === nh) window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = nh; };
+    box.innerHTML += `<button type="button" data-theme-t="1" title="Switch dark / light theme">${document.documentElement.getAttribute('data-theme') === 'light' ? 'Dark' : 'Light'}</button>`;
+    box.onclick = e => { const tb = e.target.closest('[data-theme-t]'); if (tb) { const nt = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', nt); try { localStorage.setItem('un:theme', nt); } catch (x) { } buildScope(); return; } const b = e.target.closest('[data-sc]'); if (!b) return; const v = b.dataset.sc; try { localStorage.setItem('un:scope', v); } catch (x) { } const P = fp(); P.set('sc', v); P.delete('s'); if (['all', 'b2b', 'b2e'].includes(P.get('seg'))) P.set('seg', v); const nh = '#sitesec?' + P.toString(); if (location.hash === nh) window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = nh; };
   }
 
   function buildNav() {
@@ -909,10 +934,28 @@
     const grp = (title, sg) => `<div class="ss-h">${title}</div>` + SEGT.map(([k, l]) => lk(l, { seg: sg, t: k }, seg === sg && !hasS && (t === k || (k === '' && (t === '' || t === 'overview'))))).join('');
     const open = k => { try { return localStorage.getItem('un:nav-' + k) !== '0'; } catch (e) { return true; } };
     const sect = (k, title, inner) => `<div class="ss-h ss-tg" data-k="${k}" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center"><span>${title}</span><span style="font-size:13px">${open(k) ? '▾' : '▸'}</span></div>${open(k) ? inner : ''}`;
-    const rep = lk('Weekly / Monthly', { seg: 'trends' }, seg === 'trends') + lk('Gen AI / AEO', { seg: 'genai' }, seg === 'genai') + lk('Deep Dive', { seg: 'deep' }, seg === 'deep');
-    const leads = lk('B2E leads', { seg: 'leads' }, seg === 'leads') + lk('B2B leads', { seg: 'leadsb2b' }, seg === 'leadsb2b') + lk('Job board funnel', { seg: 'jobfunnel' }, seg === 'jobfunnel');
-    const gt = ({ all: 'Employers', b2b: 'B2B SEO', b2e: 'B2E SEO' })[sc];
-    box.innerHTML = sect('rep', 'Reports', rep) + sect('grp', gt, SEGT.map(([k, l]) => lk(l, { seg: sc, t: k }, seg === sc && !hasS && (t === k || (k === '' && (t === '' || t === 'overview'))))).join('')) + sect('leads', 'Leads', leads);
+    const on0 = (k, o) => seg === o.seg && !hasS && (o.seg === sc ? (t === k || (k === '' && (t === '' || t === 'overview'))) : true);
+    const it = (n, label, o, on, kids) => lk(`<span style="opacity:.55;font-size:11px;margin-right:6px">${n}</span>${label}`, o, on) + (kids || '');
+    const kid = (label, o, on) => `<div style="padding-left:20px;font-size:12.5px">${lk(label, o, on)}</div>`;
+    const soon = m => ({ seg: 'soon', m });
+    const convOn = t === 'demo' && seg === sc || ['leads', 'leadsb2b', 'jobfunnel'].includes(seg);
+    const items = [
+      it(1, 'Growth Command Center', { seg: sc, t: '' }, on0('', { seg: sc })),
+      it(2, 'Search Intelligence', { seg: sc, t: 'queries' }, on0('queries', { seg: sc })),
+      it(3, 'Page Intelligence', { seg: sc, t: 'pages' }, on0('pages', { seg: sc })),
+      it(4, 'Question & FAQ Intelligence', { seg: sc, t: 'questions' }, on0('questions', { seg: sc })),
+      it(5, 'Keyword Rankings', { seg: sc, t: 'rankings' }, on0('rankings', { seg: sc })),
+      it(6, 'AEO & GEO Intelligence', { seg: 'genai' }, seg === 'genai'),
+      it(7, 'Conversion & Lead Intelligence', { seg: sc, t: 'demo' }, convOn, kid('Demo intelligence', { seg: sc, t: 'demo' }, t === 'demo' && seg === sc) + kid('B2E leads', { seg: 'leads' }, seg === 'leads') + kid('B2B leads', { seg: 'leadsb2b' }, seg === 'leadsb2b') + kid('Job board funnel', { seg: 'jobfunnel' }, seg === 'jobfunnel')),
+      it(8, 'Technical SEO', soon('Technical SEO'), seg === 'soon' && P.get('m') === 'Technical SEO'),
+      it(9, 'Competitor Intelligence', soon('Competitor Intelligence'), seg === 'soon' && P.get('m') === 'Competitor Intelligence'),
+      it(10, 'Content Intelligence', { seg: sc, t: 'opps' }, on0('opps', { seg: sc })),
+      it(11, 'SEO Experiments', soon('SEO Experiments'), seg === 'soon' && P.get('m') === 'SEO Experiments'),
+      it(12, 'Action Center', { seg: sc, t: 'priority' }, on0('priority', { seg: sc })),
+      it(13, 'Reports', { seg: 'trends' }, seg === 'trends' || seg === 'deep', kid('Weekly / Monthly', { seg: 'trends' }, seg === 'trends') + kid('Deep Dive', { seg: 'deep' }, seg === 'deep')),
+      it(14, 'Settings & Integrations', { seg: 'settings' }, seg === 'settings')
+    ].join('');
+    box.innerHTML = `<div class="ss-h">${({ all: 'Employers', b2b: 'B2B SEO', b2e: 'B2E SEO' })[sc]}</div>` + items;
     box.onclick = e => { const h = e.target.closest('.ss-tg'); if (!h) return; const k = h.dataset.k; try { localStorage.setItem('un:nav-' + k, open(k) ? '0' : '1'); } catch (x) { } buildNav(); };
   }
   document.addEventListener('change', e => { const t = e.target; if (!t || !t.dataset || !t.dataset.ovr) return; const m = ovrAll(); if (t.value === t.dataset.auto) delete m[t.dataset.ovr]; else m[t.dataset.ovr] = t.value; try { localStorage.setItem('un:seg-ovr', JSON.stringify(m)); } catch (x) { } rr(); });
@@ -924,11 +967,13 @@
     css();
     Object.keys(TABLES).filter(k => k.startsWith('t-ss')).forEach(k => delete TABLES[k]);
     const L0 = ensureQP(D || (A && A.data) || {});
-    const P = fp(), seg0 = ['all', 'b2b', 'b2e', 'deep', 'trends', 'genai', 'leads', 'leadsb2b', 'jobfunnel'].includes(P.get('seg')) ? P.get('seg') : 'all', seg = ['all', 'b2b', 'b2e'].includes(seg0) ? curSc() : seg0, sec = P.get('s') || '', tab = P.get('t') || 'overview';
+    const P = fp(), seg0 = ['all', 'b2b', 'b2e', 'deep', 'trends', 'genai', 'leads', 'leadsb2b', 'jobfunnel', 'soon', 'settings'].includes(P.get('seg')) ? P.get('seg') : 'all', seg = ['all', 'b2b', 'b2e'].includes(seg0) ? curSc() : seg0, sec = P.get('s') || '', tab = P.get('t') || 'overview';
     const tabs = '';
     const intro = bsw() + head('Site Sections', 'The /employers/ inventory by product section: Overall = B2B + B2E, with no URL counted twice. Dates follow the picker at the top.');
-    if (seg !== 'trends' && seg !== 'genai' && seg !== 'leads' && seg !== 'leadsb2b' && seg !== 'jobfunnel' && L0 && L0.status === 'loading') return { html: intro + tabs + empty('Loading employer queries and the previous period from Search Console (up to 100k rows, can take a minute)...'), mount() { } };
+    if (seg !== 'trends' && seg !== 'genai' && seg !== 'leads' && seg !== 'leadsb2b' && seg !== 'jobfunnel' && seg !== 'soon' && seg !== 'settings' && L0 && L0.status === 'loading') return { html: intro + tabs + empty('Loading employer queries and the previous period from Search Console (up to 100k rows, can take a minute)...'), mount() { } };
     const warn = L0 && L0.status === 'error' ? empty('Could not load employer queries from Search Console (' + L0.err + '). Showing only what the main report already loaded.') : '';
+    if (seg === 'soon') { const r = soonView(P); return { html: intro + r.html, mount: r.mount }; }
+    if (seg === 'settings') { const r = settingsView(A, D); return { html: intro + r.html, mount: r.mount }; }
     if (seg === 'jobfunnel') { const r = jobFunnel(A, D); return { html: intro + tabs + r.html, mount: r.mount }; }
     if (seg === 'leadsb2b') { const r = leadsView(A, D, 'b2b'); return { html: intro + tabs + r.html, mount: r.mount }; }
     if (seg === 'leads') { const r = leadsView(A, D); return { html: intro + tabs + r.html, mount: r.mount }; }
