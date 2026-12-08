@@ -435,7 +435,8 @@
   }
   function trends(P) {
     const dseg = ['all', 'b2b', 'b2e'].includes(P.get('d')) ? P.get('d') : 'all', gran = P.get('g') === 'month' ? 'month' : 'week';
-    const sel = `<div class="ss-sel">${[['all', 'Overall'], ['b2b', 'B2B'], ['b2e', 'B2E']].map(([k, l]) => `<a class="${dseg === k ? 'on' : ''}" href="${href({ seg: 'trends', d: k, g: gran })}">${l}</a>`).join(' · ')} &nbsp;|&nbsp; ${[['week', 'Weekly'], ['month', 'Monthly']].map(([k, l]) => `<a class="${gran === k ? 'on' : ''}" href="${href({ seg: 'trends', d: dseg, g: k })}">${l}</a>`).join(' · ')}</div>`;
+    const pill = (arr, cur, mk) => `<div class="ss-tabs" style="margin:6px 0">${arr.map(([k, l]) => `<a class="${cur === k ? 'on' : ''}" style="${cur === k ? 'font-weight:800' : 'font-weight:500'}" href="${mk(k)}">${l}</a>`).join('')}</div>`;
+    const sel = `<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center">${pill([['all', 'Overall'], ['b2b', 'B2B'], ['b2e', 'B2E']], dseg, k => href({ seg: 'trends', d: k, g: gran }))}${pill([['week', 'Weekly'], ['month', 'Monthly']], gran, k => href({ seg: 'trends', d: dseg, g: k }))}</div>`;
     const T = ensureTrend();
     if (!T) return { html: sel + empty('Weekly/monthly trends need live Search Console data. Connect Search Console (live).') };
     if (T.status === 'loading') return { html: sel + empty('Loading ~17 weeks of daily data for /employers/ from Search Console...') };
