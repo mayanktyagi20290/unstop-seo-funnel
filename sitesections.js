@@ -714,7 +714,7 @@
   function demoTab(A, D, scope) {
     const c = demoCtx(A, D), head0 = '';
     if (!c.GA) return { html: empty('GA4 module not loaded yet. Reload the page.'), mount() { } };
-    const connect = `<div class="ss-note"><b>Demo conversion intelligence</b> reads your real GA4 property with your own Google sign-in. The sign-in token lives only in this browser tab (session storage); no secret, key or token is stored in the page code or on GitHub. Numbers come only from GA4; nothing is estimated.</div>`;
+    const connect = refHtml() + `<div class="ss-note"><b>Demo conversion intelligence</b> reads your real GA4 property with your own Google sign-in. The sign-in token lives only in this browser tab (session storage); no secret, key or token is stored in the page code or on GitHub. Numbers come only from GA4; nothing is estimated.</div>`;
     if (!c.GA.token()) return { html: connect + `<p><button class="btn-primary" id="ss-dm-conn">Connect GA4</button> <span id="ss-dm-msg"></span></p>`, mount() { const b = document.getElementById('ss-dm-conn'); if (b) b.onclick = () => { c.GA.signIn().then(() => window.dispatchEvent(new HashChangeEvent('hashchange'))).catch(e => { const m = document.getElementById('ss-dm-msg'); if (m) m.textContent = e.message; }); }; } };
     if (!c.pid) return { html: connect + `<p>Enter the GA4 property ID (numbers only, from GA4 Admin &gt; Property details): <input id="ss-dm-pid" placeholder="e.g. 123456789"> <button class="btn" id="ss-dm-pset">Save</button></p>`, mount() { const b = document.getElementById('ss-dm-pset'); if (b) b.onclick = () => { const v = (document.getElementById('ss-dm-pid').value || '').replace(/\D/g, ''); if (v) { try { localStorage.setItem('un:demo-prop', v); } catch (e) { } window.dispatchEvent(new HashChangeEvent('hashchange')); } }; } };
     const map = mapLoad(c.pid), mapped = ROLES.reduce((n, [k]) => n + map[k].length, 0);
@@ -731,6 +731,7 @@
     }
     const mapPanel = acc(mapped === 0, 'target', 'orange', 'Event mapping (settings)', 'Which GA4 events mean demo CTA click, form submission, booking and contact-sales enquiry.', mapped + ' mapped', mapHtml);
     const mount0 = () => {
+      refBind();
       const sv = document.getElementById('ss-dm-save'); if (sv) sv.onclick = () => { const m = { click: [], submit: [], booking: [], contact: [] }; document.querySelectorAll('select[data-ev]').forEach(s => { if (s.value) m[s.value].push(s.dataset.ev); }); mapSave(c.pid, m); window.dispatchEvent(new HashChangeEvent('hashchange')); };
     };
     if (!mapped) return { html: connect + mapPanel, mount: mount0 };
@@ -838,6 +839,46 @@
     return { html, mount };
   }
 
+
+  // ── Refresh GA4 + Job board funnel (listing flow) ──
+  const JF = new Map();
+  const refHtml = () => `<p><button class="btn" id="ss-ga-ref" title="Clears cached GA4 results and pulls fresh data">Refresh GA4 data</button> <small class="hint">Re-reads the demo and job-board numbers from GA4 now.</small></p>`;
+  const refBind = () => { const b = document.getElementById('ss-ga-ref'); if (b) b.onclick = () => { DM.disc.clear(); DM.data.clear(); JF.clear(); rr(); }; };
+  const JSTEPS = [['Chose type', ['listing_type_select', 'job_postmanually_listing']], ['Filled the listing', ['ai_listing_step_view', 'listing_step_view']], ['Clicked Publish', ['listing_publish_click']], ['Posted (submitted for review)', ['listing_published']]];
+  const jtype = v => /intern/i.test(v || '') ? 'internship' : /job/i.test(v || '') ? 'job' : '';
+  function jfLoad(c) {
+    const k = c.pid; let st = JF.get(k); if (st) return st;
+    st = { status: 'loading', tot: null, wk: null, mo: null, err: '', at: null }; JF.set(k, st);
+    const q = (per, i) => c.GA.runReport(c.pid, { dateRanges: [{ startDate: '182daysAgo', endDate: 'today' }], dimensions: (per ? [{ name: per }] : []).concat([{ name: 'customEvent:listing_type' }]), metrics: [{ name: 'totalUsers' }, { name: 'eventCount' }], dimensionFilter: { filter: { fieldName: 'eventName', inListFilter: { values: JSTEPS[i][1] } } }, limit: 10000 }).then(r => gaRowsOf(r));
+    const all = per => Promise.all(JSTEPS.map((_, i) => q(per, i)));
+    Promise.all([all(null), all('isoYearIsoWeek'), all('yearMonth')]).then(([t, w, m]) => { st.tot = t; st.wk = w; st.mo = m; st.at = new Date(); st.status = 'done'; rr(); }).catch(e => { st.status = 'error'; st.err = String(e && e.message || e); rr(); });
+    return st;
+  }
+  function jobFunnel(A, D) {
+    const c = demoCtx(A, D), connect = `<div class="ss-note"><b>Job board funnel</b> (job and internship posting flow) from your GA4 property, using your own Google sign-in. Nothing is stored in the page code.</div>`;
+    if (!c.GA) return { html: empty('GA4 module not loaded yet. Reload the page.'), mount() { } };
+    if (!c.GA.token()) return { html: connect + `<p><button class="btn-primary" id="ss-dm-conn">Connect GA4</button> <span id="ss-dm-msg"></span></p>`, mount() { const b = document.getElementById('ss-dm-conn'); if (b) b.onclick = () => { c.GA.signIn().then(() => window.dispatchEvent(new HashChangeEvent('hashchange'))).catch(e => { const m = document.getElementById('ss-dm-msg'); if (m) m.textContent = e.message; }); }; } };
+    if (!c.pid) return { html: connect + `<p>Enter the GA4 property ID: <input id="ss-dm-pid"> <button class="btn" id="ss-dm-pset">Save</button></p>`, mount() { const b = document.getElementById('ss-dm-pset'); if (b) b.onclick = () => { const v = (document.getElementById('ss-dm-pid').value || '').replace(/\D/g, ''); if (v) { try { localStorage.setItem('un:demo-prop', v); } catch (e) { } window.dispatchEvent(new HashChangeEvent('hashchange')); } }; } };
+    const st = jfLoad(c);
+    if (st.status === 'loading') return { html: connect + empty('Loading the job board funnel from GA4...'), mount() { } };
+    if (st.status === 'error') return { html: connect + empty('GA4 report failed: ' + st.err + ' (the listing_type parameter must be registered as a custom dimension in GA4).') + refHtml(), mount: refBind };
+    const P = fp(), gran = P.get('g') === 'month' ? 'month' : 'week', showAll = P.get('n') === 'all';
+    const fold = (rowsBySteps, per) => { const m = new Map(); rowsBySteps.forEach((rows, i) => rows.forEach(r => { const t = jtype(r['customEvent:listing_type']); if (!t) return; const k = per ? r[per] : 'all', o = m.get(k) || {}; o[t] = o[t] || [0, 0, 0, 0]; o[t][i] += r.totalUsers; m.set(k, o); })); return m; };
+    const T = fold(st.tot, null).get('all') || {}, TY = ['job', 'internship'], TN = { job: 'Jobs', internship: 'Internships' };
+    const pct = (a, b) => b ? (a / b * 100).toFixed(1) + '%' : '-';
+    const cards = TY.map(t => { const v = T[t] || [0, 0, 0, 0]; return `<h3 style="margin:14px 0 6px">${TN[t]}: last 26 weeks</h3><div class="ss-kpi">${JSTEPS.map((s, i) => `<div><span>${i + 1}. ${s[0]}</span><b>${fmtN(v[i])}</b>${i ? `<small>${pct(v[i], v[i - 1])} of previous step</small>` : ''}</div>`).join('')}<div><span>Overall completion</span><b>${pct(v[3], v[0])}</b></div></div>`; }).join('');
+    const per = gran === 'month' ? 'yearMonth' : 'isoYearIsoWeek', M = fold(gran === 'month' ? st.mo : st.wk, per);
+    let ks = [...M.keys()].sort(); const nowK = ks[ks.length - 1]; if (!showAll) ks = ks.slice(-6);
+    const lab = (k, i) => gran === 'month' ? [new Date(k.slice(0, 4) + '-' + k.slice(4) + '-01T00:00:00Z').toLocaleString('en', { month: 'short', year: '2-digit', timeZone: 'UTC' }), k === nowK ? 'so far' : ''] : ['W' + k.slice(4), k === nowK ? 'so far' : k.slice(0, 4)];
+    const ls = ks.map(lab), gv = (t, i) => ks.map(k => ((M.get(k) || {})[t] || [0, 0, 0, 0])[i]);
+    const sel = (arr, cur, mk) => `<div class="ss-tabs" style="margin:6px 0">${arr.map(([k, l]) => `<a class="${cur === k ? 'on' : ''}" style="${cur === k ? 'font-weight:800' : 'font-weight:500'}" href="${mk(k)}">${l}</a>`).join('')}</div>`;
+    const ctl = sel([['week', 'Weekly'], ['month', 'Monthly']], gran, k => href({ seg: 'jobfunnel', g: k, n: P.get('n') })) + sel([['', 'Last 6'], ['all', 'All']], showAll ? 'all' : '', k => href({ seg: 'jobfunnel', g: gran, n: k }));
+    const bars = TY.map(t => `<h3 style="margin:14px 0 4px">${TN[t]} posted (users) per ${gran}</h3>${barsHtml(gv(t, 3), ls, t === 'job' ? '#4285f4' : '#34a853', fmtN)}`).join('');
+    const tb = TY.map(t => `<h3 style="margin:14px 0 4px">${TN[t]} funnel per ${gran}</h3><div class="tw"><table class="un-mini ss-tr"><thead><tr><th>${gran === 'month' ? 'Month' : 'Week'}</th>${JSTEPS.map(s => `<th class="r">${s[0]}</th>`).join('')}<th class="r">Completion</th></tr></thead><tbody>${ks.slice().reverse().map(k => { const v = (M.get(k) || {})[t] || [0, 0, 0, 0], l = lab(k); return `<tr><td>${esc(l[0])} ${l[1] ? '<small>' + esc(l[1]) + '</small>' : ''}</td>${v.map(x => `<td class="r">${fmtN(x)}</td>`).join('')}<td class="r">${pct(v[3], v[0])}</td></tr>`; }).join('')}</tbody></table></div>`).join('');
+    const note = `<p class="hint">Numbers are unique GA4 users who fired each step event in the period, split by the listing_type event parameter (contains "job" / "internship"). Steps: ${JSTEPS.map((s, i) => (i + 1) + '. ' + s[1].join(' or ')).join('; ')}. Each step is counted on its own, so a period can show a later step higher than an earlier one; this is not the strict sequential funnel of the GA4 exploration. Internship step events are assumed to match the job ones. The latest period is partial. Pulled ${st.at ? st.at.toLocaleString() : ''}.</p>`;
+    return { html: connect + refHtml() + note + cards + ctl + bars + tb, mount: refBind };
+  }
+
   const bsw = () => `<div class="ss-tabs" style="margin:0 0 8px"><span style="align-self:center;font-size:13px;opacity:.7;margin-right:4px">Traffic:</span>${[['nb', 'Non-branded'], ['all', 'Overall'], ['br', 'Branded']].map(([k, l]) => `<a class="${curB() === k ? 'on' : ''}" style="${curB() === k ? 'font-weight:800' : 'font-weight:500'}" href="${href(Object.assign({}, Object.fromEntries(fp()), { b: k }))}">${l}</a>`).join('')}</div>`;
 
   // ── grouped sidebar ──
@@ -860,7 +901,7 @@
     const open = k => { try { return localStorage.getItem('un:nav-' + k) !== '0'; } catch (e) { return true; } };
     const sect = (k, title, inner) => `<div class="ss-h ss-tg" data-k="${k}" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center"><span>${title}</span><span style="font-size:13px">${open(k) ? '▾' : '▸'}</span></div>${open(k) ? inner : ''}`;
     const rep = lk('Weekly / Monthly', { seg: 'trends' }, seg === 'trends') + lk('Gen AI / AEO', { seg: 'genai' }, seg === 'genai') + lk('Deep Dive', { seg: 'deep' }, seg === 'deep');
-    const leads = lk('B2E leads', { seg: 'leads' }, seg === 'leads') + lk('B2B leads', { seg: 'leadsb2b' }, seg === 'leadsb2b');
+    const leads = lk('B2E leads', { seg: 'leads' }, seg === 'leads') + lk('B2B leads', { seg: 'leadsb2b' }, seg === 'leadsb2b') + lk('Job board funnel', { seg: 'jobfunnel' }, seg === 'jobfunnel');
     const gt = ({ all: 'Employers', b2b: 'B2B SEO', b2e: 'B2E SEO' })[sc];
     box.innerHTML = sect('rep', 'Reports', rep) + sect('grp', gt, SEGT.map(([k, l]) => lk(l, { seg: sc, t: k }, seg === sc && !hasS && (t === k || (k === '' && (t === '' || t === 'overview'))))).join('')) + sect('leads', 'Leads', leads);
     box.onclick = e => { const h = e.target.closest('.ss-tg'); if (!h) return; const k = h.dataset.k; try { localStorage.setItem('un:nav-' + k, open(k) ? '0' : '1'); } catch (x) { } buildNav(); };
@@ -873,11 +914,12 @@
     css();
     Object.keys(TABLES).filter(k => k.startsWith('t-ss')).forEach(k => delete TABLES[k]);
     const L0 = ensureQP(D || (A && A.data) || {});
-    const P = fp(), seg0 = ['all', 'b2b', 'b2e', 'deep', 'trends', 'genai', 'leads', 'leadsb2b'].includes(P.get('seg')) ? P.get('seg') : 'all', seg = ['all', 'b2b', 'b2e'].includes(seg0) ? curSc() : seg0, sec = P.get('s') || '', tab = P.get('t') || 'overview';
+    const P = fp(), seg0 = ['all', 'b2b', 'b2e', 'deep', 'trends', 'genai', 'leads', 'leadsb2b', 'jobfunnel'].includes(P.get('seg')) ? P.get('seg') : 'all', seg = ['all', 'b2b', 'b2e'].includes(seg0) ? curSc() : seg0, sec = P.get('s') || '', tab = P.get('t') || 'overview';
     const tabs = '';
     const intro = bsw() + head('Site Sections', 'The /employers/ inventory by product section: Overall = B2B + B2E, with no URL counted twice. Dates follow the picker at the top.');
-    if (seg !== 'trends' && seg !== 'genai' && seg !== 'leads' && seg !== 'leadsb2b' && L0 && L0.status === 'loading') return { html: intro + tabs + empty('Loading employer queries and the previous period from Search Console (up to 100k rows, can take a minute)...'), mount() { } };
+    if (seg !== 'trends' && seg !== 'genai' && seg !== 'leads' && seg !== 'leadsb2b' && seg !== 'jobfunnel' && L0 && L0.status === 'loading') return { html: intro + tabs + empty('Loading employer queries and the previous period from Search Console (up to 100k rows, can take a minute)...'), mount() { } };
     const warn = L0 && L0.status === 'error' ? empty('Could not load employer queries from Search Console (' + L0.err + '). Showing only what the main report already loaded.') : '';
+    if (seg === 'jobfunnel') { const r = jobFunnel(A, D); return { html: intro + tabs + r.html, mount: r.mount }; }
     if (seg === 'leadsb2b') { const r = leadsView(A, D, 'b2b'); return { html: intro + tabs + r.html, mount: r.mount }; }
     if (seg === 'leads') { const r = leadsView(A, D); return { html: intro + tabs + r.html, mount: r.mount }; }
     if (seg === 'genai') { const r = genai(); return { html: intro + tabs + r.html, mount: r.mount }; }
