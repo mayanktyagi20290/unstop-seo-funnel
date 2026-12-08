@@ -274,9 +274,8 @@
   // Pages through the API 25,000 rows at a time. `from` skips rows already fetched; quiet pulls
   // run in the background and do not write to the picker's progress line.
   async function pull(site, start, end, dims, max, label, from = 0, quiet = false) {
-    const out = [];
-    for (let startRow = from; startRow < max; startRow += 25000) {
-      if (!quiet) progress(`Fetching ${label}… ${out.length.toLocaleString()} rows`);
+    const out = [], WAVE = 3; // pages are fetched in waves of 3 at once, in order; stop at the first short page
+    const one = async startRow => {
       const body = { startDate: start, endDate: end, dimensions: dims, type: FILTER.type, rowLimit: Math.min(25000, max - startRow), startRow };
       const filters = [];
       if (FILTER.device && !dims.includes('device')) filters.push({ dimension: 'device', operator: 'equals', expression: FILTER.device });
@@ -284,9 +283,16 @@
       if (FILTER.page && FILTER.pageEx) filters.push({ dimension: 'page', operator: 'excludingRegex', expression: FILTER.pageEx });
       if (filters.length) body.dimensionFilterGroups = [{ groupType: 'and', filters }];
       const d = await api(`sites/${encodeURIComponent(site)}/searchAnalytics/query`, body);
-      const rows = d.rows || [];
-      out.push(...rows);
-      if (rows.length < 25000) break;
+      return d.rows || [];
+    };
+    for (let startRow = from; startRow < max;) {
+      if (!quiet) progress(`Fetching ${label}… ${out.length.toLocaleString()} rows`);
+      const offs = []; for (let i = 0; i < WAVE && startRow + i * 25000 < max; i++) offs.push(startRow + i * 25000);
+      const pages = await Promise.all(offs.map(one));
+      let short = false;
+      for (const rows of pages) { out.push(...rows); if (rows.length < 25000) { short = true; break; } }
+      if (short) break;
+      startRow += offs.length * 25000;
     }
     return out;
   }
@@ -599,7 +605,11 @@
   }
   const analyse = () => {
     const a = window.CW.analyse(D, { ...S, utilityHints: CFG.utilityHints });
-    if (a.NBQ.length > BIG) { a.content = null; a.contentPending = true; contentJob(a); }
+    if (a.NBQ.length > BIG) {
+      a.content = null; a.contentPending = true;
+      // topic grouping of a big site is slow and only the Content views use it: wait until one of them is opened
+      if ((location.hash.slice(1) || 'sitesec').split('?')[0] === 'sitesec') { CJOB++; a.contentDeferred = true; contentStatus(''); } else contentJob(a);
+    }
     else { CJOB++; contentStatus(''); a.content = window.CW_CONTENT.build(a, D, { brand: S.brand, inlinks: INLINKS[D.site] || null }); }
     a.titles = INPAGES[D.site] ? window.CW_TITLES.audit(a, D, INPAGES[D.site], { brand: S.brand }) : null;
     a.opps = window.CW_OPPS.build(a, D);
@@ -745,6 +755,7 @@
     const name = sec ? 'sections' : wf ? 'workflows' : base;
     const fn = sec ? (a, d) => V.section(a, d, sec) : wf ? (a, d) => V.wf(a, d, wf) : (V[name] || V.overview);
     destroyCharts();
+    if (A.contentPending && A.contentDeferred && base !== 'sitesec') { A.contentDeferred = false; contentJob(A); }
     const out = fn(A, A.data || D);
     const view = $('view');
     view.innerHTML = out.html;
