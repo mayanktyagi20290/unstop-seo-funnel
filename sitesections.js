@@ -185,12 +185,13 @@
   }
 
   function gridHtml(M, seg) {
-    const list = cardsFor(M, seg), top = Math.max(1, ...list.map(o => o.clicks));
-    const hot = new Set(list.slice().sort((a, b) => b.clicks - a.clicks).slice(0, 3).filter(o => o.clicks > 0).map(o => o.name));
-    return `<div class="ss-wrap"><div class="ss-grid">${list.map(o => `<a class="ss-card ${hot.has(o.name) ? 'hot' : ''} ${o.n ? '' : 'dim'}" href="${href({ seg: seg === 'all' ? 'all' : seg, s: o.name, t: 'overview' })}">
-      <h3>${esc(o.name)}</h3>${o.n ? `<div class="big">${fmtN(o.clicks)}</div><small>clicks</small> ${o.prev ? dl(o.clicks, o.prev.clicks, 'n') : ''}
+    const all = cardsFor(M, seg), list = all.filter(o => o.n).sort((a, b) => b.clicks - a.clicks), empt = all.filter(o => !o.n), top = Math.max(1, ...list.map(o => o.clicks));
+    const hot = new Set(list.slice(0, 3).filter(o => o.clicks > 0).map(o => o.name));
+    const lk = o => href({ seg: seg === 'all' ? 'all' : seg, s: o.name, t: 'overview' });
+    return `<div class="ss-wrap"><div class="ss-grid">${list.map(o => `<a class="ss-card ${hot.has(o.name) ? 'hot' : ''}" href="${lk(o)}">
+      <h3>${esc(o.name)}</h3><div class="big">${fmtN(o.clicks)}</div><small>clicks</small> ${o.prev ? dl(o.clicks, o.prev.clicks, 'n') : ''}
       <div class="ss-bar"><i style="width:${Math.round(o.clicks / top * 100)}%"></i></div>
-      <div class="ss-row"><span>Impressions<b>${fmtN(o.impr)}</b></span><span>Avg position<b>${o.pos.toFixed(1)}</b></span><span>CTR<b>${o.ctr.toFixed(1)}%</b></span></div>` : '<small>No Search Console data in this range</small>'}</a>`).join('')}</div></div>`;
+      <div class="ss-row"><span>Impressions<b>${fmtN(o.impr)}</b></span><span>Avg position<b>${o.pos.toFixed(1)}</b></span><span>CTR<b>${o.ctr.toFixed(1)}%</b></span></div></a>`).join('')}</div>${empt.length ? `<div class="ss-note" style="margin-top:12px"><b>${empt.length} section${empt.length === 1 ? '' : 's'} with no Search Console data in this range:</b> ${empt.map(o => `<a href="${lk(o)}">${esc(o.name)}</a>`).join(', ')}.</div>` : ''}</div>`;
   }
 
   // ── section drill-down ──
