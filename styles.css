@@ -1548,3 +1548,12 @@ body{background-image:radial-gradient(900px 420px at 85% -80px,rgba(124,92,255,.
 :root[data-theme="light"] #ss-nav .ss-i{opacity:1!important}
 #ws-bar .top-actions{flex:none!important;margin:0!important}#ws-bar .crumbs2{flex:1 1 0!important;min-width:0!important}#ws-bar #btn-back{flex:none}
 #ws-bar .top-actions{width:auto!important;max-width:60%;flex-wrap:nowrap!important}
+:root[data-theme="light"] .ss-card{background:#fff!important;border:1px solid #E7E2F6!important;box-shadow:0 1px 2px rgba(32,36,58,.04),0 8px 22px rgba(112,87,217,.07);color:#20243A}
+:root[data-theme="light"] .ss-card h3{color:#20243A!important}
+:root[data-theme="light"] .ss-card .big{color:#5B43C4!important}
+:root[data-theme="light"] .ss-card.hot{border-color:#7057D9!important;box-shadow:0 0 0 1px rgba(112,87,217,.35) inset,0 10px 26px rgba(112,87,217,.14)}
+:root[data-theme="light"] .ss-card:hover{border-color:#7057D9!important;transform:translateY(-1px)}
+:root[data-theme="light"] .ss-bar{background:#F1EDFF!important}
+:root[data-theme="light"] .ss-bar i{background:linear-gradient(90deg,#7057D9,#4787C7)!important}
+:root[data-theme="light"] .ss-card small,:root[data-theme="light"] .ss-row span{color:#667085!important}
+:root[data-theme="light"] .ss-row b{color:#20243A!important}

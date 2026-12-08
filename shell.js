@@ -112,7 +112,7 @@
   const sv = (k, n) => `<svg viewBox="0 0 24 24" width="${n || 18}" height="${n || 18}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICS[k]}</svg>`;
   function shellCss() {
     if ($('shell-css2')) return; const st = document.createElement('style'); st.id = 'shell-css2';
-    st.textContent = `:root{--bh:60px;--wh:52px;--fh:48px}.app.scrolled{--bh:48px}
+    st.textContent = `:root{--bh:44px;--wh:44px;--fh:40px}.app.scrolled{--bh:40px}
 #brandbar{position:sticky;top:0;z-index:60;grid-column:1/-1;height:var(--bh);display:flex;align-items:center;gap:12px;padding:0 20px;background:#fff;border-bottom:1px solid #EAECF0;transition:height .15s}
 #brandbar .bb-brand{display:flex;align-items:center;gap:10px;min-width:0;text-decoration:none;color:#20243A;width:208px;flex:none}
 #brandbar .bb-logo{width:32px;height:32px;border-radius:9px;background:#7057D9;color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
@@ -144,7 +144,7 @@
 #ws-bar .top-ask{height:34px;padding:0 14px!important;border-radius:9px!important;font-size:13px!important;box-shadow:none!important}
 #ws-bar #shell-k{height:34px;border-radius:9px;padding:0 10px}
 #ws-bar .icon-btn{height:34px;width:34px;border-radius:9px}
-#flt-bar{min-height:var(--fh);display:flex;align-items:center;gap:8px;padding:6px 24px;overflow-x:auto;scrollbar-width:thin;flex-wrap:nowrap;background:#FBFBFE}
+#flt-bar{min-height:var(--fh);display:flex;align-items:center;gap:8px;padding:3px 24px;overflow-x:auto;scrollbar-width:thin;flex-wrap:nowrap;background:#FBFBFE}
 #flt-bar>*{flex:none}
 #flt-bar .top-btn,#flt-bar select{height:32px;border:1px solid #EAECF0;border-radius:9px;background:#fff;color:#20243A;font:500 12.5px Inter,system-ui,sans-serif;padding:0 10px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
 #flt-bar #ss-scope{display:inline-flex;padding:3px;border:1px solid #EAECF0;border-radius:10px;background:#F1F2F7;margin:0}

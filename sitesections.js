@@ -57,7 +57,7 @@
     if (document.getElementById('ss-css')) return;
     const s = document.createElement('style'); s.id = 'ss-css';
     s.textContent = `.ss-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 14px}.ss-tabs a{padding:7px 16px;border-radius:999px;border:1px solid #2a3a31;color:inherit;text-decoration:none;font-weight:600}.ss-tabs a.on{background:#1f9d55;border-color:#1f9d55;color:#fff}
-.ss-wrap{background:#0e1512;border-radius:14px;padding:18px;color:#e8f2ec}.ss-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:14px}
+.ss-wrap{border-radius:14px;padding:0}.ss-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:14px}
 .ss-card{display:block;background:#15211b;border:1px solid #223a2c;border-radius:12px;padding:14px;text-decoration:none;color:#e8f2ec;transition:.15s}.ss-card:hover{border-color:#3ddc84;transform:translateY(-2px)}
 .ss-card.hot{border-color:#2ea866;box-shadow:0 0 0 1px #2ea86655 inset,0 6px 18px #0a3a1f66}.ss-card.dim{opacity:.55}
 .ss-card h3{margin:0 0 8px;font-size:15px;color:#fff}.ss-card .big{font-size:26px;font-weight:700;color:#3ddc84;line-height:1}.ss-card small{color:#9db3a5}
