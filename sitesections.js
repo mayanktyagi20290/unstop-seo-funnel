@@ -685,9 +685,10 @@
   const DM = { disc: new Map(), data: new Map() };
   var DMP = new Map(); // normalised path -> organic GA4/demo totals, filled when the Demo intelligence tab has loaded
   const demoKey = (pid, a, b) => [pid, a, b].join('|');
-  const ROLES = [['click', 'Demo CTA click'], ['submit', 'Demo form submission'], ['booking', 'Successful demo booking'], ['contact', 'Contact sales enquiry']];
+  const ROLES = [['click', 'Demo CTA click'], ['submit', 'GA4 lead (demo form submission)'], ['booking', 'Successful demo booking'], ['contact', 'Contact sales enquiry']];
   const mapKey = pid => 'un:demo-map:' + pid;
-  const mapLoad = pid => { try { const m = JSON.parse(localStorage.getItem(mapKey(pid)) || 'null'); if (m) return Object.assign({ click: [], submit: [], booking: [], contact: [] }, m); } catch (e) { } return { click: [], submit: [], booking: [], contact: [] }; };
+  // defaults from the GTM container (GTM-NNBT7L): tag 'GA4 - Demo Click' sends demo_click; tag 'GA4 - Employer Demo Request Submit' sends generate_lead on the B2B form success. book_free_demo_click is paused and request_demo_click has no trigger, so they are not defaulted.
+  const mapLoad = pid => { try { const m = JSON.parse(localStorage.getItem(mapKey(pid)) || 'null'); if (m) return Object.assign({ click: [], submit: [], booking: [], contact: [] }, m); } catch (e) { } return { click: ['demo_click'], submit: ['generate_lead'], booking: [], contact: [] }; };
   const mapSave = (pid, m) => { try { localStorage.setItem(mapKey(pid), JSON.stringify(m)); } catch (e) { } };
   const gaRowsOf = r => { const dn = (r.dimensionHeaders || []).map(h => h.name), mn = (r.metricHeaders || []).map(h => h.name); return (r.rows || []).map(x => { const o = {}; dn.forEach((n, i) => o[n] = x.dimensionValues[i].value); mn.forEach((n, i) => o[n] = +x.metricValues[i].value || 0); return o; }); };
   const gaDate = d => String(d).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
