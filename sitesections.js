@@ -1138,31 +1138,25 @@
     const on0 = (k, o) => seg === o.seg && !hasS && (o.seg === sc ? (t === k || (k === '' && (t === '' || t === 'overview'))) : true);
     const IC = { home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-4.3-4.3', page: 'M6 3h9l4 4v14H6zM14 3v5h5', q: 'M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7M12 17h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', rank: 'M4 20V10M10 20V4M16 20v-7M22 20H2', ai: 'M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z', conv: 'M3 4h18l-7 8.5V19l-4 2v-8.5z', comp: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM22 21v-2a4 4 0 0 0-3-3.9', act: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h9', exp: 'M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3', bell: 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0', rep: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5', tech: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', doc: 'M4 4h16v16H4zM8 9h8M8 13h8M8 17h5', shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z' };
     const ic = k => `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="${IC[k] || IC.home}"/></svg>`;
-    const it = (i, label, o, on, kids) => `<a class="ss-n ${on ? 'on' : ''}" data-view="sitesec" title="${esc(label)}" href="${href(o)}"><span class="ss-i">${ic(i)}</span><span class="ss-t">${label.replace(/ Intelligence$/, '')}</span></a>` + (kids ? `<div class="ss-kids">${kids}</div>` : '');
+    const it = (i, label, o, on, kids) => `<a class="ss-n ${on ? 'on' : ''}" data-view="sitesec" title="${esc(label)}" href="${href(o)}"><span class="ss-i">${ic(i)}</span><span class="ss-t">${label}</span></a>` + (kids ? `<div class="ss-kids">${kids}</div>` : '');
     const kid = (label, o, on) => `<a class="ss-n ss-k ${on ? 'on' : ''}" data-view="sitesec" href="${href(o)}"><span class="ss-t">${label}</span></a>`;
     const soon = m => ({ seg: 'soon', m });
     const sn = m => seg === 'soon' && P.get('m') === m;
     const convOn = t === 'demo' && seg === sc || ['leads', 'leadsb2b', 'jobfunnel'].includes(seg);
     const grp2 = (n, inner) => `<div class="ss-h"><span class="ss-t">${n}</span></div>` + inner;
-    const items = grp2('Workspace', [
-      it('home', 'Command Center', { seg: sc, t: '' }, on0('', { seg: sc })),
-      it('search', 'Search Intelligence', { seg: sc, t: 'queries' }, on0('queries', { seg: sc })),
-      it('page', 'Page Intelligence', { seg: sc, t: 'pages' }, on0('pages', { seg: sc }) || t === 'page'),
-      it('q', 'Questions & FAQs', { seg: sc, t: 'questions' }, on0('questions', { seg: sc })),
-      it('rank', 'Keyword Rankings', { seg: sc, t: 'rankings' }, on0('rankings', { seg: sc })),
-      it('ai', 'AEO & GEO', { seg: 'genai' }, seg === 'genai'),
-      it('conv', 'Conversion Intelligence', { seg: sc, t: 'demo' }, convOn, kid('Demo intelligence', { seg: sc, t: 'demo' }, t === 'demo' && seg === sc) + kid('B2E leads', { seg: 'leads' }, seg === 'leads') + kid('B2B leads', { seg: 'leadsb2b' }, seg === 'leadsb2b') + kid('Job board funnel', { seg: 'jobfunnel' }, seg === 'jobfunnel')),
-      it('comp', 'Competitor Intelligence', soon('Competitor Intelligence'), sn('Competitor Intelligence'))
-    ].join('')) + grp2('Execution', [
-      it('act', 'Action Center', { seg: sc, t: 'priority' }, on0('priority', { seg: sc })),
-      it('exp', 'SEO Experiments', soon('SEO Experiments'), sn('SEO Experiments')),
-      it('bell', 'Alerts', soon('Alerts'), sn('Alerts')),
-      it('rep', 'Reports', { seg: 'trends' }, seg === 'trends' || seg === 'deep', kid('Weekly / Monthly', { seg: 'trends' }, seg === 'trends') + kid('Deep Dive', { seg: 'deep' }, seg === 'deep'))
-    ].join('')) + grp2('More', [
-      it('doc', 'Content Intelligence', { seg: sc, t: 'opps' }, on0('opps', { seg: sc })),
-      it('shield', 'Technical SEO', soon('Technical SEO'), sn('Technical SEO')),
-      it('tech', 'Settings & Integrations', { seg: 'settings' }, seg === 'settings')
-    ].join(''));
+    const plain = seg === sc && !hasS;
+    const WS = [
+      ['home', 'Overview', plain && (t === '' || t === 'overview') || hasS || seg === 'trends' || seg === 'deep', { seg: sc, t: '' }, () => kid('Growth Command Center', { seg: sc, t: '' }, plain && (t === '' || t === 'overview') || hasS) + kid('Weekly / Monthly', { seg: 'trends' }, seg === 'trends') + kid('Deep Dive', { seg: 'deep' }, seg === 'deep')],
+      ['search', 'Search Intelligence', plain && ['queries', 'rankings', 'questions'].includes(t), { seg: sc, t: 'queries' }, () => kid('Search Queries', { seg: sc, t: 'queries' }, plain && t === 'queries') + kid('Keyword Rankings', { seg: sc, t: 'rankings' }, plain && t === 'rankings') + kid('Questions & FAQs', { seg: sc, t: 'questions' }, plain && t === 'questions')],
+      ['page', 'Page Intelligence', plain && ['pages', 'opps', 'page'].includes(t), { seg: sc, t: 'pages' }, () => kid('Landing Page Explorer', { seg: sc, t: 'pages' }, plain && (t === 'pages' || t === 'page')) + kid('Content Opportunities', { seg: sc, t: 'opps' }, plain && t === 'opps')],
+      ['ai', 'AI Search', seg === 'genai', { seg: 'genai' }, () => kid('AEO & GEO performance', { seg: 'genai' }, seg === 'genai')],
+      ['conv', 'Lead & Conversion', convOn, { seg: sc, t: 'demo' }, () => kid('Demo Performance', { seg: sc, t: 'demo' }, t === 'demo' && seg === sc) + kid('B2E leads', { seg: 'leads' }, seg === 'leads') + kid('B2B leads', { seg: 'leadsb2b' }, seg === 'leadsb2b') + kid('Job board funnel', { seg: 'jobfunnel' }, seg === 'jobfunnel')],
+      ['comp', 'Competitors', sn('Competitor Intelligence'), soon('Competitor Intelligence'), null],
+      ['shield', 'Technical SEO', sn('Technical SEO'), soon('Technical SEO'), null],
+      ['act', 'Action Center', plain && t === 'priority' || sn('SEO Experiments') || sn('Alerts'), { seg: sc, t: 'priority' }, () => kid('Opportunities & Priorities', { seg: sc, t: 'priority' }, plain && t === 'priority') + kid('SEO Experiments', soon('SEO Experiments'), sn('SEO Experiments')) + kid('Alerts', soon('Alerts'), sn('Alerts'))],
+      ['tech', 'Settings', seg === 'settings', { seg: 'settings' }, null]
+    ];
+    const items = grp2('Workspaces', WS.map(([i, l, on, o, kids]) => it(i, l, o, on, on && kids ? kids() : '')).join(''));
     box.innerHTML = items;
     box.onclick = e => { const h = e.target.closest('.ss-tg'); if (!h) return; const k = h.dataset.k; try { localStorage.setItem('un:nav-' + k, open(k) ? '0' : '1'); } catch (x) { } buildNav(); };
   }
