@@ -65,7 +65,7 @@
   // ── data model for the current analysis ──
   function model(A, D, seg, sec) {
     const D0 = A.data || D || {};
-    const pages = (A.P || []).map(r => ({ ...r, path: r.path || pathOnly(r.p) })).filter(r => inScope(r.path, seg, sec));
+    const pages = (A.P || []).map(r => ({ ...r, path: r.path || pathOnly(r.p), sec: sectionOf(r.path || pathOnly(r.p)) })).filter(r => inScope(r.path, seg, sec));
     const qp = (D0.QP || []).filter(r => inScope(pathOnly(r.p), seg, sec));
     const qmeta = new Map((A.Q || []).map(r => [r.q, r]));
     const m = new Map();
@@ -80,7 +80,7 @@
       fin(o); const meta = qmeta.get(o.q) || {};
       o.intent = (CW.INTENT_LABEL && CW.INTENT_LABEL[meta.intent]) || (meta.intent ? meta.intent : '-');
       o.brand = !!meta.brand; o.isQ = Q_RX.test(o.q); o.stage = stageOf(o.q);
-      o.pages.sort((a, b) => b.impr - a.impr); o.path = o.pages[0].path; o.p = o.pages[0].p;
+      o.pages.sort((a, b) => b.impr - a.impr); o.path = o.pages[0].path; o.p = o.pages[0].p; o.sec = sectionOf(o.path);
       const tags = [];
       if (o.pos <= 3) tags.push('Defend (top 3)');
       if (o.pos > 3 && o.pos <= 10) tags.push('Push to top 3');
@@ -95,7 +95,9 @@
     return { pages, qp, QA, exp, sessions, prevQ: new Map(((D0.prevQ) || []).map(r => [r.q, r])), prevP: new Map(((D0.prevP) || []).map(r => [r.p, r])), A, D0 };
   }
 
-  const colsQ = [{ k: 'q', l: 'Query', cls: 'q', f: r => `<a href="#" data-qd="${esc(r.q)}">${esc(r.q)}</a>`, csv: r => r.q }, C.clicks, C.impr, C.ctr, C.pos, { k: 'intent', l: 'Intent', f: r => esc(r.intent), csv: r => r.intent }];
+  const colSecQ = { k: 'sec', l: 'Section', f: r => esc(r.sec || '-'), csv: r => r.sec || '' };
+  const colsQ = [{ k: 'q', l: 'Query', cls: 'q', f: r => `<a href="#" data-qd="${esc(r.q)}">${esc(r.q)}</a>`, csv: r => r.q }, colSecQ, C.clicks, C.impr, C.ctr, C.pos, { k: 'intent', l: 'Intent', f: r => esc(r.intent), csv: r => r.intent }];
+  const colSec = { k: 'sec', l: 'Section', f: r => esc(r.sec || '-'), csv: r => r.sec || '' };
   const colOpp = { k: 'opp', l: 'Keyword opportunity', f: r => esc(r.opp || '-'), csv: r => r.opp || '' };
   const colPage = { k: 'path', l: 'Page', cls: 'u', f: r => urlCell(r.p, r.path), csv: r => r.p };
   const empty = t => `<div class="ss-note">${esc(t)}</div>`;
@@ -141,7 +143,7 @@
     });
     return { near, far, lowCtr, declining, fresh, hasPrev, missing, can, links };
   }
-  const colsOpp = [colsQ[0], colPage_(), C.clicks, C.impr, C.ctr, C.pos, colOpp];
+  const colsOpp = [colsQ[0], colPage_(), colSec, C.clicks, C.impr, C.ctr, C.pos, colOpp];
   function colPage_() { return { k: 'path', l: 'Top page', cls: 'u', f: r => urlCell(r.p, r.path), csv: r => r.p }; }
 
   function drill(A, D, seg, sec, tab) {
@@ -157,7 +159,7 @@
       const kpi = [['Clicks', fmtN(tot.clicks)], ['Impressions', fmtN(tot.impr)], ['CTR', tot.ctr.toFixed(1) + '%'], ['Avg position', tot.pos.toFixed(1)], ['Organic sessions (GA4)', M.sessions == null ? 'Connect GA4' : fmtN(M.sessions)], ['Ranking queries', fmtN(M.QA.length)], ['Landing pages', fmtN(M.pages.length)]];
       body = `<div class="ss-kpi">${kpi.map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>` + noQ +
         acc(true, 'target', 'green', 'Top search queries', 'By impressions, with the next action for each.', nonBrand.length + ' queries', tbl('ov', colsQ.concat([colOpp]), nonBrand.slice(0, 200), 'impr')) +
-        acc(false, 'target', 'indigo', 'Top landing pages', 'By clicks.', M.pages.length + ' pages', tbl('ovp', [colPage, C.clicks, C.impr, C.ctr, C.pos], M.pages, 'clicks'));
+        acc(false, 'target', 'indigo', 'Top landing pages', 'By clicks.', M.pages.length + ' pages', tbl('ovp', [colPage, colSec, C.clicks, C.impr, C.ctr, C.pos], M.pages, 'clicks'));
       ids = ['ov', 'ovp'];
     } else if (tab === 'queries') {
       body = noQ + tbl('qs', colsQ.concat([colOpp]), M.QA, 'impr', 'Filter queries'); ids = ['qs'];
@@ -172,17 +174,17 @@
         const tags = []; if (r.pos > 3 && r.pos <= 10) tags.push('Push to top 3'); if (r.pos > 10 && r.pos <= 20) tags.push('Move to page 1'); if (r.pos <= 10 && r.impr >= 100 && M.exp(r.pos) > 0 && r.ctr < M.exp(r.pos) * 0.7) tags.push('Rewrite title/meta'); if (r.impr >= 300 && r.clicks <= 2) tags.push('Fix intent');
         return { ...r, top: top.join(' | '), opp: tags.join(' + ') };
       });
-      body = tbl('pg', [colPage, C.clicks, C.impr, C.ctr, C.pos, { k: 'top', l: 'Top queries', f: r => esc(r.top || '-'), csv: r => r.top }, colOpp], rows, 'clicks', 'Filter pages'); ids = ['pg'];
+      body = tbl('pg', [colPage, colSec, C.clicks, C.impr, C.ctr, C.pos, { k: 'top', l: 'Top queries', f: r => esc(r.top || '-'), csv: r => r.top }, colOpp], rows, 'clicks', 'Filter pages'); ids = ['pg'];
     } else {
       const sect = (id, t, d, rows, cols, sort) => acc(id === 'a', 'target', 'orange', t, d, rows.length + ' items', rows.length ? tbl('o' + id, cols, rows, sort) : empty('Nothing found in the loaded data.'));
-      const dcol = [colsQ[0], colPage_(), C.clicks, C.impr, C.ctr, C.pos];
+      const dcol = [colsQ[0], colPage_(), colSec, C.clicks, C.impr, C.ctr, C.pos];
       body = noQ + sect('a', 'Positions 4-10', 'Already on page one: push to the top 3.', O.near, dcol, 'impr') + sect('b', 'Positions 11-20', 'Close to page one.', O.far, dcol, 'impr') +
         sect('c', 'High impressions, low CTR', 'Ranking on page one but clicked less than the position normally earns. Rewrite title/meta.', O.lowCtr, dcol, 'impr') +
         sect('d', 'Declining queries', 'Non-brand queries from this section that lost clicks vs the previous period (site decay list).', O.declining, dcol, 'impr') +
         (O.hasPrev ? sect('e', 'New ranking keywords', 'Queries in this section that were not in the previous period query list (the previous list is row-limited, so treat as likely new).', O.fresh, dcol, 'impr') : acc(false, 'target', 'orange', 'New ranking keywords', 'Needs the previous-period query list.', '0 items', empty('Previous-period query data is not loaded.'))) +
         sect('f', 'Missing or weak landing pages', 'Queries with real impressions where no page ranks in the top 20. Create or expand a page.', O.missing, dcol, 'impr') +
         sect('g', 'Cannibalization', 'The same query is served by two or more pages of this selection.', O.can, [colsQ[0], { k: 'np', l: 'Pages', r: 1, f: r => r.np }, { k: 'pgs', l: 'Pages competing (position)', f: r => esc(r.pgs), csv: r => r.pgs }, C.impr, C.pos], 'impr') +
-        sect('h', 'Internal linking', 'Pages at positions 4-20: link to them with the anchor shown, from the strongest pages of this selection.', O.links, [colPage, { k: 'anchor', l: 'Suggested anchor', f: r => esc(r.anchor || '-'), csv: r => r.anchor }, { k: 'src', l: 'Link from', f: r => esc(r.src || '-'), csv: r => r.src }, C.impr, C.pos], 'impr');
+        sect('h', 'Internal linking', 'Pages at positions 4-20: link to them with the anchor shown, from the strongest pages of this selection.', O.links, [colPage, colSec, { k: 'anchor', l: 'Suggested anchor', f: r => esc(r.anchor || '-'), csv: r => r.anchor }, { k: 'src', l: 'Link from', f: r => esc(r.src || '-'), csv: r => r.src }, C.impr, C.pos], 'impr');
       ids = ['oa', 'ob', 'oc', 'od', 'oe', 'of', 'og', 'oh'];
     }
     const label = (seg === 'b2b' ? 'B2B' : seg === 'b2e' ? 'B2E' : 'Overall') + ' › ' + sec;
@@ -225,12 +227,12 @@
     // 10 ranking movement
     const move = M.prevQ.size ? nb.filter(r => M.prevQ.has(r.q)).map(r => { const pv = M.prevQ.get(r.q); return { ...r, prevPos: pv.pos, dPos: pv.pos - r.pos, prevClicks: pv.clicks }; }).filter(r => Math.abs(r.dPos) >= 1).sort((a, b) => Math.abs(b.dPos) * b.impr - Math.abs(a.dPos) * a.impr) : [];
     // 11 expansion: pages that show for many queries they only rank 8-30 for
-    const exp = new Map(); nb.forEach(r => r.pages.forEach(p => { if (p.pos >= 8 && p.pos <= 30 && p.impr >= 10) { const o = exp.get(p.p) || { p: p.p, path: p.path, n: 0, impr: 0, ex: [] }; o.n++; o.impr += p.impr; if (o.ex.length < 4) o.ex.push(r.q); exp.set(p.p, o); } }));
+    const exp = new Map(); nb.forEach(r => r.pages.forEach(p => { if (p.pos >= 8 && p.pos <= 30 && p.impr >= 10) { const o = exp.get(p.p) || { p: p.p, path: p.path, sec: sectionOf(p.path), n: 0, impr: 0, ex: [] }; o.n++; o.impr += p.impr; if (o.ex.length < 4) o.ex.push(r.q); exp.set(p.p, o); } }));
     const expand = [...exp.values()].filter(o => o.n >= 3).sort((a, b) => b.impr - a.impr).map(o => ({ ...o, ex: o.ex.join(' | ') }));
     // 12 AEO/GEO
     const aiSet = new Set(((M.A.ai && M.A.ai.overview) || []).map(r => r.q));
     const ready = qrows.filter(r => r.pos <= 5), aeoGap = qrows.filter(r => r.pos > 5 && r.pos <= 20 && r.impr >= 20);
-    const aeoCols = [colsQ[0], colPage_(), C.impr, C.pos, { k: 'stage', l: 'Funnel', f: r => r.stage, csv: r => r.stage }];
+    const aeoCols = [colsQ[0], colPage_(), colSec, C.impr, C.pos, { k: 'stage', l: 'Funnel', f: r => r.stage, csv: r => r.stage }];
     const mod = (n, t, d, rows, cols, sort, extra) => acc(n === 1, 'target', 'indigo', n + '. ' + t, d, (rows ? rows.length + ' rows' : ''), (extra || '') + (rows && rows.length ? tbl('d' + n + (extra ? 'x' : ''), cols, rows, sort) : empty('Nothing found in the loaded data.')));
     const html = head('Deep Dive', 'Advanced SEO intelligence for the selected segment only. Every table is computed from the loaded Search Console and GA4 data; no numbers are generated.') + selector + (!QA.length ? empty(NODATA) : '') +
       mod(1, 'Query cluster analysis', 'Queries grouped by their most common term.', clusters, gcols('Cluster'), 'impr') +
@@ -238,12 +240,12 @@
       mod(3, 'Search intent analysis', 'Non-brand queries by searcher intent.', group(nb, r => r.intent), gcols('Intent'), 'impr') +
       mod(4, 'TOFU / MOFU / BOFU mapping', 'Funnel stage by query wording: BOFU = price, demo, vendor, software; MOFU = best, vs, compare, alternatives; the rest TOFU.', stages, gcols('Stage').concat([{ k: 'rec', l: 'Content to build', f: r => esc(r.rec), csv: r => r.rec }]), 'impr') +
       mod(5, 'Keyword cannibalization', 'One query, several pages of this selection ranking for it.', O.can, [colsQ[0], { k: 'np', l: 'Pages', r: 1, f: r => r.np }, { k: 'pgs', l: 'Pages competing (position)', f: r => esc(r.pgs), csv: r => r.pgs }, C.impr, C.pos], 'impr') +
-      mod(6, 'Content gap analysis', 'Queries with real impressions where no page ranks in the top 20.', O.missing, [colsQ[0], colPage_(), C.clicks, C.impr, C.pos], 'impr') +
-      mod(7, 'Competitor keyword opportunities', 'Competitor rankings are not in Search Console, so none are shown. As a stand-in, these are your queries at positions 4-20 with high impressions, where competitors currently outrank you.', O.near.concat(O.far).sort((a, b) => b.impr - a.impr), [colsQ[0], colPage_(), C.impr, C.pos], 'impr') +
-      mod(8, 'Landing page performance', 'Clicks now vs the previous period.', pagesPrev, [colPage, C.clicks, { k: 'prevClicks', l: 'Previous clicks', r: 1, f: r => r.prevClicks == null ? '-' : fmtN(r.prevClicks) }, { k: 'chg', l: 'Change', r: 1, f: r => r.chg == null ? '-' : (r.chg > 0 ? '+' : '') + fmtN(r.chg) }, C.impr, C.ctr, C.pos], 'clicks') +
-      mod(9, 'Internal linking recommendations', 'Pages at positions 4-20: link to them with this anchor from the strongest pages.', O.links, [colPage, { k: 'anchor', l: 'Suggested anchor', f: r => esc(r.anchor || '-'), csv: r => r.anchor }, { k: 'src', l: 'Link from', f: r => esc(r.src || '-'), csv: r => r.src }, C.impr, C.pos], 'impr') +
-      mod(10, 'Ranking movement analysis', 'Non-brand queries whose position moved by 1 or more vs the previous period.', move, [colsQ[0], colPage_(), { k: 'pos', l: 'Position now', r: 1, f: r => r.pos.toFixed(1) }, { k: 'prevPos', l: 'Before', r: 1, f: r => r.prevPos.toFixed(1) }, { k: 'dPos', l: 'Moved', r: 1, f: r => (r.dPos > 0 ? '+' : '') + r.dPos.toFixed(1) + (r.dPos > 0 ? ' up' : ' down'), csv: r => r.dPos.toFixed(1) }, C.impr], 'impr') +
-      mod(11, 'Content expansion recommendations', 'Pages that show for several queries they only rank 8-30 for. Add sections covering those queries.', expand, [colPage, { k: 'n', l: 'Queries', r: 1, f: r => r.n }, { k: 'impr', l: 'Impressions', r: 1, f: r => fmtN(r.impr) }, { k: 'ex', l: 'Cover these', f: r => esc(r.ex), csv: r => r.ex }], 'impr') +
+      mod(6, 'Content gap analysis', 'Queries with real impressions where no page ranks in the top 20.', O.missing, [colsQ[0], colPage_(), colSec, C.clicks, C.impr, C.pos], 'impr') +
+      mod(7, 'Competitor keyword opportunities', 'Competitor rankings are not in Search Console, so none are shown. As a stand-in, these are your queries at positions 4-20 with high impressions, where competitors currently outrank you.', O.near.concat(O.far).sort((a, b) => b.impr - a.impr), [colsQ[0], colPage_(), colSec, C.impr, C.pos], 'impr') +
+      mod(8, 'Landing page performance', 'Clicks now vs the previous period.', pagesPrev, [colPage, colSec, C.clicks, { k: 'prevClicks', l: 'Previous clicks', r: 1, f: r => r.prevClicks == null ? '-' : fmtN(r.prevClicks) }, { k: 'chg', l: 'Change', r: 1, f: r => r.chg == null ? '-' : (r.chg > 0 ? '+' : '') + fmtN(r.chg) }, C.impr, C.ctr, C.pos], 'clicks') +
+      mod(9, 'Internal linking recommendations', 'Pages at positions 4-20: link to them with this anchor from the strongest pages.', O.links, [colPage, colSec, { k: 'anchor', l: 'Suggested anchor', f: r => esc(r.anchor || '-'), csv: r => r.anchor }, { k: 'src', l: 'Link from', f: r => esc(r.src || '-'), csv: r => r.src }, C.impr, C.pos], 'impr') +
+      mod(10, 'Ranking movement analysis', 'Non-brand queries whose position moved by 1 or more vs the previous period.', move, [colsQ[0], colPage_(), colSec, { k: 'pos', l: 'Position now', r: 1, f: r => r.pos.toFixed(1) }, { k: 'prevPos', l: 'Before', r: 1, f: r => r.prevPos.toFixed(1) }, { k: 'dPos', l: 'Moved', r: 1, f: r => (r.dPos > 0 ? '+' : '') + r.dPos.toFixed(1) + (r.dPos > 0 ? ' up' : ' down'), csv: r => r.dPos.toFixed(1) }, C.impr], 'impr') +
+      mod(11, 'Content expansion recommendations', 'Pages that show for several queries they only rank 8-30 for. Add sections covering those queries.', expand, [colPage, colSec, { k: 'n', l: 'Queries', r: 1, f: r => r.n }, { k: 'impr', l: 'Impressions', r: 1, f: r => fmtN(r.impr) }, { k: 'ex', l: 'Cover these', f: r => esc(r.ex), csv: r => r.ex }], 'impr') +
       mod(12, 'AI Overview / AEO / GEO opportunities', 'Search Console does not report AI Overview appearances. Answer-ready = question queries already in the top 5 (add FAQ schema and a short direct answer). Gaps = questions at positions 6-20.' + (aiSet.size ? ' ' + aiSet.size + ' queries are flagged as AI Overview in the loaded data.' : ''), aeoGap, aeoCols, 'impr',
         `<p class="meta">${ready.length} answer-ready questions (top 5), ${aeoGap.length} question gaps.</p>`);
     return { html, mount: () => {
