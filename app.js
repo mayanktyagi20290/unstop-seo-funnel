@@ -358,8 +358,8 @@
   };
   // top-bar quick filters: re-run the same property and dates for one device / country
   window.UN_FILTER = {
-    live: () => !!(D && D.source === 'api' && LAST), get: () => ({ device: (LAST && LAST.device) || '', country: (LAST && LAST.country) || '' }),
-    async set(device, country) { if (!(D && D.source === 'api' && LAST)) return false; const err = { textContent: '', hidden: true }; await analyseProperty({ ...LAST, device, country }, { error: err, go: { disabled: false } }); return err.hidden; }
+    live: () => !!(D && D.source === 'api' && LAST), get: () => ({ device: (LAST && LAST.device) || '', country: (LAST && LAST.country) || '', type: (LAST && LAST.type) || 'web', end: (LAST && LAST.end) || '' }),
+    async set(device, country, type) { if (!(D && D.source === 'api' && LAST)) return false; const err = { textContent: '', hidden: true }; await analyseProperty({ ...LAST, device, country, type: type || LAST.type || 'web' }, { error: err, go: { disabled: false } }); return err.hidden; }
   };
   async function analyseProperty(o, ui) {
     if (o.end && o.end > LATEST && LATEST_KNOWN) o = { ...o, end: LATEST };
