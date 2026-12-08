@@ -258,7 +258,9 @@
     const selector = `<div class="ss-sel"><label>Segment <select id="ss-dseg">${[['all', 'Overall'], ['b2b', 'B2B'], ['b2e', 'B2E']].map(([k, l]) => `<option value="${k}" ${dseg === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label>Section <select id="ss-dsec">${secList.map(s => `<option value="${esc(s)}" ${sec === s ? 'selected' : ''}>${s || 'All sections'}</option>`).join('')}</select></label>
       <span class="meta">${M.pages.length} pages · ${QA.length} queries analysed</span></div>`;
-    const group = (rows, keyF, label) => { const m = new Map(); rows.forEach(r => { const k = keyF(r); if (!k) return; const o = m.get(k) || { name: k, n: 0, clicks: 0, impr: 0, pw: 0 }; o.n++; o.clicks += r.clicks; o.impr += r.impr; o.pw += r.pos * r.impr; m.set(k, o); }); return [...m.values()].map(fin).sort((a, b) => b.impr - a.impr); };
+    const group = (rows, keyF, label) => { const m = new Map(); rows.forEach(r => { const k = keyF(r); if (!k) return; const o = m.get(k) || { name: k, n: 0, clicks: 0, impr: 0, pw: 0, qs: [] }; o.qs.push(r); o.n++; o.clicks += r.clicks; o.impr += r.impr; o.pw += r.pos * r.impr; m.set(k, o); }); return [...m.values()].map(fin).map(o => { o.top = o.qs.sort((a, b) => b.impr - a.impr).slice(0, 3).map(x => x.q).join(' | '); return o; }).sort((a, b) => b.impr - a.impr); };
+    const act = (o, kind) => o.pos > 20 ? (kind === 'q' ? 'Add a FAQ section answering these questions' : 'Create a dedicated page for this topic') : o.pos > 10 ? 'Expand the ranking page around these queries and link to it' : o.pos > 3 ? 'Push to top 3: deeper answer, FAQ schema, internal links' : 'Defend: keep fresh, add related posts';
+    const acols = kind => gcols(kind === 'q' ? 'Question word' : 'Cluster').concat([{ k: 'top', l: 'Top queries', f: r => esc(r.top), csv: r => r.top }, { k: 'act', l: 'Do this', f: r => esc(act(r, kind)), csv: r => act(r, kind) }]);
     const gcols = (nm) => [{ k: 'name', l: nm, f: r => esc(r.name), csv: r => r.name }, { k: 'n', l: 'Queries', r: 1, f: r => fmtN(r.n) }, C.clicks, C.impr, C.ctr, C.pos];
     // 1 clusters: head term = the most frequent term across the selection's queries
     const freq = new Map(); nb.forEach(r => new Set(tok(r.q)).forEach(w => freq.set(w, (freq.get(w) || 0) + 1)));
@@ -280,8 +282,8 @@
     const aeoCols = [colsQ[0], colPage_(), colSec, C.impr, C.pos, { k: 'stage', l: 'Funnel', f: r => r.stage, csv: r => r.stage }];
     const mod = (n, t, d, rows, cols, sort, extra) => acc(n === 1, 'target', 'indigo', n + '. ' + t, d, (rows ? rows.length + ' rows' : ''), (extra || '') + (rows && rows.length ? tbl('d' + n + (extra ? 'x' : ''), cols, rows, sort) : empty('Nothing found in the loaded data.')));
     const html = head('Deep Dive', 'Advanced SEO intelligence for the selected segment only. Every table is computed from the loaded Search Console and GA4 data; no numbers are generated.') + selector + (!QA.length ? empty(NODATA) : '') +
-      mod(1, 'Query cluster analysis', 'Queries grouped by their most common term.', clusters, gcols('Cluster'), 'impr') +
-      mod(2, 'Question-based search analysis', 'Questions by their opening word, then the questions themselves.', qword, gcols('Question word'), 'impr') +
+      mod(1, 'Query cluster analysis', 'Queries grouped by their most common term, with the action for each cluster.', clusters, acols('c'), 'impr') +
+      mod(2, 'Question-based search analysis', 'Questions by their opening word, with the top questions and what to do. The full question list is in each section\'s Questions tab.', qword, acols('q'), 'impr') +
       mod(3, 'Search intent analysis', 'Non-brand queries by searcher intent.', group(nb, r => r.intent), gcols('Intent'), 'impr') +
       mod(4, 'TOFU / MOFU / BOFU mapping', 'Funnel stage by query wording: BOFU = price, demo, vendor, software; MOFU = best, vs, compare, alternatives; the rest TOFU.', stages, gcols('Stage').concat([{ k: 'rec', l: 'Content to build', f: r => esc(r.rec), csv: r => r.rec }]), 'impr') +
       mod(5, 'Keyword cannibalization', 'One query, several pages of this selection ranking for it.', O.can, [colsQ[0], { k: 'np', l: 'Pages', r: 1, f: r => r.np }, { k: 'pgs', l: 'Pages competing (position)', f: r => esc(r.pgs), csv: r => r.pgs }, C.impr, C.pos], 'impr') +
