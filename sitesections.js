@@ -36,7 +36,7 @@
   // ── helpers ──
   const STOP = new Set('a an the for and or to in of on at by with from is are how what why do does can i me my your best top free online software platform'.split(' '));
   const tok = t => String(t || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w && !STOP.has(w));
-  const Q_RX = /\b(what|how|why|which|where|when|can|is|are|does|do|should|who|best|vs|versus|difference between)\b|\?$/i;
+  const Q_RX = /\b(what|how|why|which|where|when|can|is|are|does|do|should|who|best|vs|versus|difference between|benefits of|types of)\b|\?$/i;
   const stageOf = q => /\b(price|pricing|cost|demo|buy|trial|quote|vendor|provider|company|companies|service|services|software|tool|tools|platform)\b/i.test(q) ? 'BOFU' : /\b(best|top|vs|versus|compare|comparison|alternative|alternatives|review|reviews|which)\b/i.test(q) ? 'MOFU' : 'TOFU';
   const STAGE_REC = { TOFU: 'Add a direct answer + FAQ block, link to the product page', MOFU: 'Add a comparison table / criteria section', BOFU: 'Add a demo/pricing CTA and proof (case study)' };
   const wavg = (rows, k) => { const w = rows.reduce((a, r) => a + r.impr, 0); return w ? rows.reduce((a, r) => a + r[k] * r.impr, 0) / w : 0; };
@@ -126,9 +126,18 @@
       o.opp = tags.join(' + ');
       return o;
     }).sort((a, b) => b.impr - a.impr);
+    const freq = new Map(); QA.filter(r => !r.brand).forEach(r => new Set(tok(r.q)).forEach(w => freq.set(w, (freq.get(w) || 0) + 1)));
+    QA.forEach(r => {
+      const t = tok(r.q).sort((a, b) => (freq.get(b) || 0) - (freq.get(a) || 0))[0];
+      r.cluster = t && freq.get(t) >= 3 ? t : '(other)';
+      r.bucket = r.pos <= 3 ? '1-3' : r.pos <= 10 ? '4-10' : r.pos <= 20 ? '11-20' : r.pos <= 50 ? '21-50' : '51+';
+      r.words = r.q.trim().split(/\s+/).length;
+      const pt = new Set(tok(r.path.replace(/[\/_-]+/g, ' '))); r.relevant = tok(r.q).some(w => pt.has(w));
+      r.biz = r.stage === 'BOFU' || /transactional|commercial/i.test(r.intent);
+    });
     const ga = (window.UN_VIEW && window.UN_VIEW.gaPages && window.UN_VIEW.gaPages(D)) || null;
     const sessions = ga ? ga.filter(g => inScope(pathOnly(g.path || ''), seg, sec)).reduce((a, g) => a + (g.sessions || 0), 0) : null;
-    return { pages, qp, QA, exp, sessions, live: live ? { status: live.status, n: live.qp.length, pn: live.prev.length, err: live.err } : null, qpN: qp.length, prevQ, prevP, prevPages: prevPagesAll, hasPrevPages: (D0.prevP || []).length > 0, hasPrevQ, A, D0 };
+    return { pages, qp, QA, exp, sessions, live: live ? { status: live.status, n: live.qp.length, pn: live.prev.length, err: live.err } : null, qpN: qp.length, prevQ, prevP, prevPages: prevPagesAll, hasPrevPages: (D0.prevP || []).length > 0, hasPrevQ, prevScoped: prevQM.size > 0, A, D0 };
   }
 
   const colSecQ = { k: 'sec', l: 'Section', f: r => esc(r.sec || '-'), csv: r => r.sec || '' };
@@ -190,11 +199,86 @@
   const colsOpp = [colsQ[0], colPage_(), colSec, C.clicks, C.impr, C.ctr, C.pos, colOpp];
   function colPage_() { return { k: 'path', l: 'Top page', cls: 'u', f: r => urlCell(r.p, r.path), csv: r => r.p }; }
 
+
+  // ── Search Query Intelligence ──
+  const BUCKETS = ['1-3', '4-10', '11-20', '21-50', '51+'];
+  const uniq = a => [...new Set(a)];
+  const optF = (key, label, vals, test) => ({ key, label, options: vals.map(v => Array.isArray(v) ? v : [v, v]), test });
+  function queryCols(M, sec) {
+    const cols = [colsQ[0]];
+    if (!sec) cols.push(colSec);
+    cols.push({ k: 'cluster', l: 'Cluster', f: r => esc(r.cluster), csv: r => r.cluster }, C.clicks, C.impr, C.ctr, C.pos, { k: 'intent', l: 'Intent', f: r => esc(r.intent), csv: r => r.intent }, { k: 'stage', l: 'Funnel', f: r => esc(r.stage), csv: r => r.stage }, { k: 'brand', l: 'Type', f: r => r.brand ? 'Branded' : 'Non-branded', csv: r => r.brand ? 'Branded' : 'Non-branded' }, colPrev, colChg, { k: 'path', l: 'Top landing page', f: r => esc(r.path), csv: r => r.path }, colOpp);
+    return cols;
+  }
+  function queriesTab(M, sec) {
+    const QA = M.QA, nb = QA.filter(r => !r.brand), cols = queryCols(M, sec);
+    const gQ = (id, rows, sort, c) => rows.length ? table('t-ss-' + id, c || cols, rows, { sort: sort || 'impr', file: 'queries-' + id, searchKeys: ['q', 'path', 'cluster'], pageSize: 25, placeholder: 'Filter queries or landing page' }) : empty('Nothing found in the loaded data.');
+    const bc = BUCKETS.map(b => [b, nb.filter(r => r.bucket === b).length]);
+    const strip = `<div class="ss-kpi">${[['Unique queries', fmtN(QA.length)], ['Non-branded', fmtN(nb.length)], ['Branded', fmtN(QA.length - nb.length)]].concat(bc.map(([b, n]) => ['Position ' + b, fmtN(n)])).map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div><p class="meta">Each query is counted once, however many pages it ranks on. Position buckets use the non-branded queries. Average position is an aggregate of impressions, not a fixed rank.</p>`;
+    const filters = [optF('brand', 'Type', ['Non-branded', 'Branded'], (r, v) => (r.brand ? 'Branded' : 'Non-branded') === v), optF('intent', 'Intent', uniq(QA.map(r => r.intent)).sort(), (r, v) => r.intent === v), optF('stage', 'Funnel', ['TOFU', 'MOFU', 'BOFU'], (r, v) => r.stage === v), optF('bkt', 'Position', BUCKETS, (r, v) => r.bucket === v), optF('clk', 'Clicks', [['1', '1 or more'], ['10', '10 or more'], ['100', '100 or more']], (r, v) => r.clicks >= +v), optF('imp', 'Impressions', [['100', '100 or more'], ['1000', '1,000 or more'], ['10000', '10,000 or more']], (r, v) => r.impr >= +v)];
+    if (!sec) filters.push(optF('sec', 'Section', uniq(QA.map(r => r.sec)).sort(), (r, v) => r.sec === v));
+    const allT = QA.length ? table('t-ss-qall', cols, QA, { sort: 'impr', file: 'queries-all', searchKeys: ['q', 'path', 'cluster'], pageSize: 25, placeholder: 'Filter queries or landing page', filters }) : empty(nodata(M));
+    const sc = M.prevScoped;
+    const lost = sc ? [...M.prevQ.values()].filter(p => p.clicks >= 3 && !QA.some(r => r.q === p.q)).map(p => ({ q: p.q, clicks: 0, impr: 0, ctr: 0, pos: 0, prevClicks: p.clicks, chg: -p.clicks, path: '', sec: '', cluster: '', intent: '-', stage: stageOf(p.q), brand: false, prevPos: p.pos })).sort((a, b) => b.prevClicks - a.prevClicks) : [];
+    const groups = [
+      ['A', 'Top performing queries', 'Most clicks.', nb.filter(r => r.clicks > 0).sort((a, b) => b.clicks - a.clicks).slice(0, 200), 'clicks'],
+      ['B', 'High impressions, low CTR', 'On page one but clicked less than the position normally earns.', nb.filter(r => r.opp.includes('Fix title/meta')), 'impr'],
+      ['C', 'Positions 4-10', 'On page one, not top 3.', nb.filter(r => r.bucket === '4-10'), 'impr'],
+      ['D', 'Positions 11-20', 'Page two.', nb.filter(r => r.bucket === '11-20'), 'impr'],
+      ['E', 'Positions 21-50', 'Deep pages: needs a stronger page.', nb.filter(r => r.bucket === '21-50'), 'impr'],
+      ['F', 'Newly discovered queries', 'Not in the previous period list for this selection.', sc ? nb.filter(r => !M.prevQ.has(r.q) && r.impr >= 20) : [], 'impr', sc],
+      ['G', 'Declining queries', 'Lost 30% or more of their clicks vs the previous period.', sc ? nb.filter(r => r.prevClicks >= 5 && r.chg <= -0.3 * r.prevClicks).sort((a, b) => a.chg - b.chg) : [], 'impr', sc],
+      ['H', 'Lost queries', 'Had clicks in the previous period and no impressions now.', lost, 'prevClicks', sc, [colsQ[0], { k: 'prevClicks', l: 'Prev clicks', r: 1, f: r => fmtN(r.prevClicks) }, { k: 'prevPos', l: 'Prev position', r: 1, f: r => r.prevPos.toFixed(1) }]],
+      ['I', 'High business-intent queries', 'Transactional or commercial wording (price, demo, software, vendor, platform).', nb.filter(r => r.biz), 'impr'],
+      ['J', 'Long-tail queries', 'Four or more words.', nb.filter(r => r.words >= 4), 'impr'],
+      ['K', 'Question-based queries', 'Contain what, how, why, which, best, vs and similar.', nb.filter(r => r.isQ), 'impr'],
+      ['L', 'Queries without a relevant landing page', 'Real impressions, but the ranking page shares no words with the query or ranks beyond position 20.', nb.filter(r => r.impr >= 30 && (!r.relevant || r.pos > 20)), 'impr']
+    ];
+    const gh = groups.map(([k, t, d, rows, sort, ok, c]) => acc(false, 'target', 'green', k + '. ' + t, d, ok === false ? 'needs previous period' : rows.length + ' queries', ok === false ? empty('Needs the previous-period query list for this selection (live Search Console session).') : gQ('g' + k, rows, sort, c))).join('');
+    const cl = new Map(); nb.forEach(r => { const o = cl.get(r.cluster) || { name: r.cluster, n: 0, clicks: 0, impr: 0, pw: 0, qs: [] }; o.n++; o.clicks += r.clicks; o.impr += r.impr; o.pw += r.pos * r.impr; o.qs.push(r); cl.set(r.cluster, o); });
+    const clRows = [...cl.values()].filter(o => o.n >= 2).map(fin).map(o => ({ ...o, top: o.qs.sort((a, b) => b.impr - a.impr).slice(0, 3).map(x => x.q).join(' | ') })).sort((a, b) => b.impr - a.impr);
+    const clT = acc(false, 'target', 'violet', 'Keyword clusters', 'Related queries grouped by their most common term.', clRows.length + ' clusters', clRows.length ? table('t-ss-qcl', [{ k: 'name', l: 'Cluster', f: r => esc(r.name), csv: r => r.name }, { k: 'n', l: 'Queries', r: 1, f: r => fmtN(r.n) }, C.clicks, C.impr, C.ctr, C.pos, { k: 'top', l: 'Top queries', f: r => esc(r.top), csv: r => r.top }], clRows, { sort: 'impr', file: 'query-clusters', searchKeys: ['name', 'top'], pageSize: 25 }) : empty('No clusters of 2 or more queries.'));
+    return { body: strip + acc(true, 'target', 'indigo', 'All queries', 'Filter by type, intent, funnel, position, clicks, impressions' + (sec ? '' : ', section') + ' or landing page. Dates follow the picker at the top.', QA.length + ' queries', allT) + gh + clT, ids: ['qall', 'qcl'].concat(groups.map(g => 'g' + g[0])) };
+  }
+
+  // ── Questions & FAQ intelligence ──
+  function questionsTab(M, sec) {
+    const QA = M.QA, nbq = QA.filter(r => !r.brand && r.isQ);
+    const qcols = [colsQ[0], C.clicks, C.impr, C.ctr, C.pos, { k: 'path', l: 'Landing page', cls: 'u', f: r => urlCell(r.p, r.path), csv: r => r.p }, { k: 'intent', l: 'Intent', f: r => esc(r.intent), csv: r => r.intent }, { k: 'stage', l: 'Funnel', f: r => r.stage, csv: r => r.stage }, colChg];
+    const gT = (id, rows, sort) => rows.length ? table('t-ss-' + id, qcols, rows, { sort, file: 'questions-' + id, searchKeys: ['q', 'path'], pageSize: 25, placeholder: 'Filter questions' }) : empty('Nothing found in the loaded data.');
+    const sc = M.prevScoped;
+    const groups = [
+      ['A', 'Top searched questions', 'Most impressions: how often Unstop appeared for the question, not its search volume.', nbq, 'impr'],
+      ['C', 'Questions with the most clicks', '', nbq.filter(r => r.clicks > 0), 'clicks'],
+      ['D', 'Questions with low CTR', 'Position 10 or better, clicked less than the position normally earns.', nbq.filter(r => r.opp.includes('Fix title/meta')), 'impr'],
+      ['E', 'Questions at positions 4-20', 'Close to the top: add a direct answer.', nbq.filter(r => r.pos > 3 && r.pos <= 20), 'impr'],
+      ['F', 'Newly emerging questions', 'Not in the previous period list for this selection.', sc ? nbq.filter(r => !M.prevQ.has(r.q) && r.impr >= 10) : [], 'impr', sc],
+      ['G', 'Questions with no dedicated landing page', 'The ranking page shares no words with the question, or ranks beyond position 20.', nbq.filter(r => !r.relevant || r.pos > 20), 'impr'],
+      ['H', 'Questions with commercial intent', 'Price, demo, best, vs, software, vendor wording.', nbq.filter(r => r.biz), 'impr'],
+      ['I', 'Questions with informational intent', 'Learning questions.', nbq.filter(r => !r.biz), 'impr']
+    ];
+    const gh = groups.map(([k, t, d, rows, sort, ok]) => acc(k === 'A', 'target', 'indigo', k + '. ' + t, d, ok === false ? 'needs previous period' : rows.length + ' questions', ok === false ? empty('Needs the previous-period query list for this selection (live Search Console session).') : gT('f' + k, rows, sort))).join('');
+    // FAQ opportunity engine
+    const bySec = new Map(); M.pages.slice().sort((a, b) => b.clicks - a.clicks).forEach(p => { const a = bySec.get(p.sec) || []; a.push(p); bySec.set(p.sec, a); });
+    const topic = new Map(); nbq.forEach(r => { const o = topic.get(r.cluster) || { n: 0, impr: 0 }; o.n++; o.impr += r.impr; topic.set(r.cluster, o); });
+    const cap = q => { const t = q.trim(); return t.charAt(0).toUpperCase() + t.slice(1) + (/\?$/.test(t) || !/^(what|how|why|which|where|when|who|can|is|are|does|do|should)\b/i.test(t) ? '' : '?'); };
+    const faq = nbq.filter(r => r.impr >= 20).slice(0, 150).map(r => {
+      const tp = topic.get(r.cluster) || { n: 0, impr: 0 };
+      const separate = r.pos > 20 && !r.relevant && tp.n >= 3 && tp.impr >= 200;
+      const links = (bySec.get(r.sec) || []).filter(p => p.p !== r.p).slice(0, 2).map(p => p.path).join(' | ');
+      return { ...r, answered: r.pos <= 5 ? 'Likely (ranks top 5)' : r.pos <= 10 ? 'Partly (page one)' : 'Not confirmed', decision: separate ? 'Dedicated page / guide' : 'FAQ on ' + r.path, head: cap(r.q), guide: 'Direct answer in 40-60 words first, then 2-3 supporting points' + (r.stage === 'BOFU' ? ' and a demo/pricing link' : r.stage === 'MOFU' ? ' and a short comparison' : ''), links };
+    });
+    const fcols = [colsQ[0], C.impr, C.pos, { k: 'path', l: 'Existing page', cls: 'u', f: r => urlCell(r.p, r.path), csv: r => r.p }, { k: 'intent', l: 'Intent', f: r => esc(r.intent), csv: r => r.intent }, { k: 'answered', l: 'Page answers it?', f: r => esc(r.answered), csv: r => r.answered }, { k: 'decision', l: 'Decision', f: r => esc(r.decision), csv: r => r.decision }, { k: 'head', l: 'Suggested FAQ heading', f: r => esc(r.head), csv: r => r.head }, { k: 'guide', l: 'Answer guidance', f: r => esc(r.guide), csv: r => r.guide }, { k: 'links', l: 'Internal links', f: r => esc(r.links || '-'), csv: r => r.links }];
+    const faqT = acc(true, 'target', 'green', 'FAQ opportunity engine', 'For each question: the page that ranks, whether it likely answers it, whether it needs a FAQ or a dedicated page, a heading, answer guidance and internal links. "Page answers it?" is inferred from ranking: the page text itself is not read.', faq.length + ' questions', faq.length ? table('t-ss-faq', fcols, faq, { sort: 'impr', file: 'faq-engine', searchKeys: ['q', 'path', 'head'], pageSize: 25, placeholder: 'Filter questions' }) : empty('Nothing found in the loaded data.'));
+    const strip = `<div class="ss-kpi">${[['Question queries', fmtN(nbq.length)], ['Impressions on questions', fmtN(sum(nbq, 'impr'))], ['Clicks on questions', fmtN(sum(nbq, 'clicks'))], ['FAQ opportunities', fmtN(faq.length)], ['Need a dedicated page', fmtN(faq.filter(r => r.decision.startsWith('Dedicated')).length)]].map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div><p class="meta">Impressions show how often Unstop appeared for a question in Google. They are not the question's search volume. A question is any non-branded query containing what, how, why, which, where, when, who, can, is, are, does, do, should, best, vs, difference between, benefits of, types of, or ending in "?". Similar questions are grouped by topic so you do not create duplicate FAQ pages.</p>`;
+    return { body: (QA.length ? '' : empty(nodata(M))) + strip + faqT + gh, ids: ['faq'].concat(groups.map(g => 'f' + g[0])) };
+  }
+
   function drill(A, D, seg, sec, tab) {
     const M = model(A, D, seg, sec), O = opportunities(M);
     const nonBrand = M.QA.filter(r => !r.brand);
     const tot = fin({ clicks: sum(M.pages, 'clicks'), impr: sum(M.pages, 'impr'), pw: M.pages.reduce((a, r) => a + r.pos * r.impr, 0) });
-    const TABS = [['overview', 'Overview'], ['queries', 'Search queries'], ['questions', 'Questions'], ['pages', 'Landing pages'], ['opps', 'SEO opportunities']];
+    const TABS = [['overview', 'Overview'], ['queries', 'Search queries'], ['questions', 'Questions & FAQs'], ['pages', 'Landing pages'], ['opps', 'SEO opportunities']];
     const tabs = `<div class="ss-tabs">${TABS.map(([k, l]) => `<a class="${tab === k ? 'on' : ''}" href="${href({ seg, s: sec, t: k })}">${l}</a>`).join('')}</div>`;
     const back = `<p style="margin:0 0 6px"><a href="${href({ seg })}">← All sections</a></p>`;
     let body = '', ids = [];
@@ -208,11 +292,9 @@
         acc(false, 'target', 'indigo', 'Top landing pages', 'By clicks.', M.pages.length + ' pages', tbl('ovp', [colPage, colSec, C.clicks, colPrev, colChg, C.impr, C.ctr, C.pos], M.pages, 'clicks'));
       ids = ['ov', 'ovp'];
     } else if (tab === 'queries') {
-      body = noQ + tbl('qs', colsQC.concat([colOpp]), M.QA, 'impr', 'Filter queries'); ids = ['qs'];
+      { const r = queriesTab(M, sec); body = r.body; ids = r.ids; }
     } else if (tab === 'questions') {
-      const qs = M.QA.filter(r => r.isQ).map(r => ({ ...r, rec: STAGE_REC[r.stage] + (r.pos > 10 ? ' (not on page 1 yet)' : r.pos > 3 ? ' (push to top 3)' : '') }));
-      const colsQs = colsQC.concat([{ k: 'stage', l: 'Funnel', f: r => `<b>${r.stage}</b>`, csv: r => r.stage }, { k: 'rec', l: 'Content recommendation', f: r => esc(r.rec), csv: r => r.rec }]);
-      body = noQ + `<p class="meta">Questions are queries containing: what, how, why, which, where, when, can, is, are, does, do, should, who, best, vs, difference between. Click a question to see its landing pages.</p>` + tbl('qq', colsQs, qs, 'impr', 'Filter questions'); ids = ['qq'];
+      { const r = questionsTab(M, sec); body = r.body; ids = r.ids; }
     } else if (tab === 'pages') {
       const pq = new Map(); M.QA.forEach(q => q.pages.forEach(p => { const a = pq.get(p.p) || []; a.push({ q: q.q, impr: p.impr }); pq.set(p.p, a); }));
       const rows = M.pages.map(r => {
@@ -233,8 +315,8 @@
         sect('h', 'Internal linking', 'Pages at positions 4-20: link to them with the anchor shown, from the strongest pages of this selection.', O.links, [colPage, colSec, { k: 'anchor', l: 'Suggested anchor', f: r => esc(r.anchor || '-'), csv: r => r.anchor }, { k: 'src', l: 'Link from', f: r => esc(r.src || '-'), csv: r => r.src }, C.impr, C.pos], 'impr');
       ids = ['oa', 'ob', 'oc', 'od', 'oe', 'of', 'og', 'oh'];
     }
-    const label = (seg === 'b2b' ? 'B2B' : seg === 'b2e' ? 'B2E' : 'Overall') + ' › ' + sec;
-    const html = back + head(sec, label + ': Search Console queries and pages for this section, with the next action for each.') + tabs + body + '<div id="ss-qd"></div>';
+    const segName = seg === 'b2b' ? 'B2B SEO' : seg === 'b2e' ? 'B2E SEO' : 'Overall', label = segName + (sec ? ' › ' + sec : '');
+    const html = back + head(sec || segName, label + ': Search Console queries and pages, with the next action for each.') + tabs + body + '<div id="ss-qd"></div>';
     return { html, mount: () => { draw(ids); wireQd(M); } };
   }
 
@@ -314,12 +396,13 @@
     if (L0 && L0.status === 'loading') return { html: intro + tabs + empty('Loading employer queries and the previous period from Search Console (up to 100k rows, can take a minute)...'), mount() { } };
     const warn = L0 && L0.status === 'error' ? empty('Could not load employer queries from Search Console (' + L0.err + '). Showing only what the main report already loaded.') : '';
     if (seg === 'deep') { const dseg = ['all', 'b2b', 'b2e'].includes(P.get('d')) ? P.get('d') : 'all'; const r = deep(A, D, dseg, sec); return { html: intro + tabs + warn + r.html, mount: r.mount }; }
-    if (sec) { const r = drill(A, D, seg, sec, tab); return { html: warn + r.html, mount: r.mount }; }
+    if (sec || ['queries', 'questions'].includes(tab)) { const r = drill(A, D, seg, sec, tab); return { html: warn + r.html, mount: r.mount }; }
     const M = model(A, D, seg, '');
     const tot = fin({ clicks: sum(M.pages, 'clicks'), impr: sum(M.pages, 'impr'), pw: M.pages.reduce((a, r) => a + r.pos * r.impr, 0) });
     const pt = M.hasPrevPages ? fin({ clicks: sum(M.prevPages, 'clicks'), impr: sum(M.prevPages, 'impr'), pw: M.prevPages.reduce((a, r) => a + r.pos * r.impr, 0) }) : null;
     const cm = (c, p, u) => pt ? dl(c, p, u) : '';
     const kpi = [['Clicks', fmtN(tot.clicks) + cm(tot.clicks, pt && pt.clicks, 'n')], ['Impressions', fmtN(tot.impr) + cm(tot.impr, pt && pt.impr, 'n')], ['CTR', tot.ctr.toFixed(1) + '%' + cm(tot.ctr, pt && pt.ctr, 'pct')], ['Avg position', tot.pos.toFixed(1) + cm(tot.pos, pt && pt.pos, 'pos')], ['Pages', fmtN(M.pages.length)]];
-    return { html: intro + tabs + warn + `<div class="ss-kpi">${kpi.map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>` + (M.pages.length ? '' : empty('No /employers/ pages found in the loaded Search Console data for this range.')) + gridHtml(M, seg), mount() { } };
+    const sub = seg === 'deep' ? '' : `<div class="ss-tabs">${[['', 'Sections'], ['queries', 'Search Queries'], ['questions', 'Questions & FAQs']].map(([t, l]) => `<a class="${t === '' ? 'on' : ''}" href="${href({ seg, t })}">${l}</a>`).join('')}</div>`;
+    return { html: intro + tabs + sub + warn + `<div class="ss-kpi">${kpi.map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>` + (M.pages.length ? '' : empty('No /employers/ pages found in the loaded Search Console data for this range.')) + gridHtml(M, seg), mount() { } };
   };
 })();
