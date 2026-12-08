@@ -1650,3 +1650,5 @@ table#t-ss-pri td:nth-child(5),table#t-ss-pri td:nth-child(6){width:24%}
 .bf-b .bf-opt{background:#7057D9;border-color:#7057D9;color:#fff}.bf-b .bf-opt:hover{background:#5B43C4;border-color:#5B43C4}.bf-b .bf-cp{border-color:#7057D9;color:#5B43C4}
 .bf-nba .bf-b .bf-cp{background:transparent;color:#C9BEFF;border-color:#5B4FA8}
 .op textarea[data-ed=meta]{min-height:64px}
+
+.bf-more{display:contents}.bf-more>summary{list-style:none;height:30px;padding:0 11px;border-radius:7px;border:1px solid #D8DBE4;background:#fff;color:#20243A;font:600 12px Inter,system-ui,sans-serif;cursor:pointer;display:inline-flex;align-items:center}.bf-more>summary::-webkit-details-marker{display:none}.bf-more>summary::after{content:'\25BE';margin-left:5px}.bf-more[open]>summary::after{content:'\25B4'}.bf-mr{display:flex;gap:6px;flex-wrap:wrap;flex-basis:100%;margin-top:2px}.bf-nba .bf-more>summary{background:transparent;color:#C9BEFF;border-color:#5B4FA8}
