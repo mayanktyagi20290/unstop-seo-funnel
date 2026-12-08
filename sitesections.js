@@ -573,13 +573,22 @@
   }
   const gLoad = () => { try { return JSON.parse(localStorage.getItem(GK) || '{}'); } catch (e) { return {}; } };
   const gSave = o => { try { localStorage.setItem(GK, JSON.stringify(o)); } catch (e) { } };
+  let GR = null, GRp = false;
+  function gRepo() { if (GR || GRp) return GR; GRp = true; fetch('genai-data.json?v=' + Date.now()).then(r => r.ok ? r.json() : null).then(j => { GR = j; if (j) window.dispatchEvent(new HashChangeEvent('hashchange')); }).catch(() => { }); return null; }
   function genai() {
-    const G = gLoad(), pg = G.pages, dt = G.dates;
-    const up = `<div class="ss-note"><b>How to load data:</b> in Search Console open the <b>Generative AI</b> performance report, pick the dates, then use Export (CSV) on the <b>Pages</b> tab (and optionally Dates, Countries, Devices). Upload the file(s) here. Data stays in this browser only. This report excludes the Gemini app, and no API for it is confirmed.<br><br><input type="file" id="ss-gai-f" accept=".csv" multiple> <button class="btn" id="ss-gai-x">Clear imported data</button><div id="ss-gai-m" style="margin-top:6px"></div></div>`;
+    const L = gLoad(), R = gRepo() || {}, G = {};
+    ['pages', 'dates', 'countries', 'devices'].forEach(k => { const a = L[k], b = R[k]; G[k] = a && (!b || (a.at || '') >= (b.at || '')) ? a : b; });
+    const pg = G.pages, dt = G.dates;
+    const upd = [G.pages, G.dates, G.countries, G.devices].filter(Boolean).map(x => x.at || '').sort().pop() || '';
+    const age = upd ? Math.floor((Date.now() - new Date(upd + 'T00:00:00Z')) / 864e5) : null;
+    const fmtD = d => d ? new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
+    const dr = R.from ? ` Data covers ${fmtD(R.from)} to ${fmtD(R.to)}${R.filters && R.filters.Page ? ' (page filter: ' + esc(R.filters.Page) + ')' : ''}.` : '';
+    const stamp = upd ? `<div class="ss-note" style="border-left-color:${age > 30 ? '#d93025' : '#1fa059'}"><b>Last updated: ${fmtD(upd)}</b> (${age} day${age === 1 ? '' : 's'} ago).${dr} ${age > 30 ? '<b>Data is old: export a fresh CSV/XLSX from Search Console and upload it below.</b>' : 'Next time: export again from Search Console and upload below; the newest file wins.'}</div>` : '';
+    const up = stamp + `<div class="ss-note"><b>How to load data:</b> in Search Console open the <b>Generative AI</b> performance report, pick the dates, then use Export (CSV) on the <b>Pages</b> tab (and optionally Dates, Countries, Devices). Upload the file(s) here. Data stays in this browser only. This report excludes the Gemini app, and no API for it is confirmed.<br><br><input type="file" id="ss-gai-f" accept=".csv" multiple> <button class="btn" id="ss-gai-x">Clear imported data</button><div id="ss-gai-m" style="margin-top:6px"></div></div>`;
     let body = '';
     if (pg) {
       const bySec = new Map(), pages = [];
-      pg.rows.forEach(r => { const path = pathOnly(r.k), sg = segOf(path); const o = { p: r.k, path, sec: sg ? sectionOf(path) : 'Other (not /employers/)', seg: sg || '', clicks: r.clicks, impr: r.impr, ctr: r.impr ? r.clicks / r.impr * 100 : 0 }; pages.push(o); const a = bySec.get(o.sec) || { sec: o.sec, clicks: 0, impr: 0, pages: 0 }; a.clicks += o.clicks; a.impr += o.impr; a.pages++; bySec.set(o.sec, a); });
+      pg.rows.forEach(r => { const path = pathOnly(r.k), sg = segOf(path); if (curSc() !== 'all' && sg !== curSc()) return; const o = { p: r.k, path, sec: sg ? sectionOf(path) : 'Other (not /employers/)', seg: sg || '', clicks: r.clicks, impr: r.impr, ctr: r.impr ? r.clicks / r.impr * 100 : 0 }; pages.push(o); const a = bySec.get(o.sec) || { sec: o.sec, clicks: 0, impr: 0, pages: 0 }; a.clicks += o.clicks; a.impr += o.impr; a.pages++; bySec.set(o.sec, a); });
       const sr = [...bySec.values()].map(o => ({ ...o, ctr: o.impr ? o.clicks / o.impr * 100 : 0 })).sort((a, b) => b.impr - a.impr);
       const scols = [{ k: 'sec', l: 'Section', cls: 'q', f: r => `<b>${esc(r.sec)}</b>`, csv: r => r.sec }, { k: 'pages', l: 'Pages', r: 1, f: r => fmtN(r.pages), csv: r => r.pages }, C.clicks, C.impr, C.ctr];
       const pcols = [{ k: 'p', l: 'Page', cls: 'q', f: r => `<a href="${esc(r.p)}" target="_blank" rel="noopener nofollow">${esc(r.path)}</a>`, csv: r => r.p }, { k: 'sec', l: 'Section', f: r => esc(r.sec), csv: r => r.sec }, C.clicks, C.impr, C.ctr];
