@@ -274,6 +274,39 @@
     return { body: (QA.length ? '' : empty(nodata(M))) + strip + faqT + gh, ids: ['faq'].concat(groups.map(g => 'f' + g[0])) };
   }
 
+
+  // main queries per landing page (non-branded first), with the full live list one click away
+  const pageCols = [colPage, colSec, C.clicks, colPrev, colChg, C.impr, C.ctr, C.pos,
+    { k: 'top', l: 'Main queries (position)', f: r => esc(r.top || '-'), csv: r => r.top },
+    { k: 'nq', l: 'All queries', r: 1, f: r => `<a href="#" data-pg="${esc(r.p)}">${r.nq == null ? 'view' : fmtN(r.nq) + ' ▸'}</a>`, csv: r => r.nq == null ? '' : r.nq }, colOpp];
+  function pageRows(M) {
+    const pq = new Map(); M.QA.forEach(q => q.pages.forEach(p => { const a = pq.get(p.p) || []; a.push({ q: q.q, impr: p.impr, clicks: p.clicks, pos: p.pos, brand: q.brand }); pq.set(p.p, a); }));
+    return M.pages.map(r => {
+      const all = (pq.get(r.p) || []).sort((a, b) => b.impr - a.impr), nb = all.filter(x => !x.brand);
+      const top = (nb.length ? nb : all).slice(0, 5).map(x => x.q + ' (#' + x.pos.toFixed(0) + ')').join(' | ') + (nb.length ? '' : all.length ? ' [branded only]' : '');
+      const tags = []; if (r.pos > 3 && r.pos <= 10) tags.push('Push to top 3'); if (r.pos > 10 && r.pos <= 20) tags.push('Move to page 1'); if (r.pos <= 10 && r.impr >= 100 && M.exp(r.pos) > 0 && r.ctr < M.exp(r.pos) * 0.7) tags.push('Rewrite title/meta'); if (r.impr >= 300 && r.clicks <= 2) tags.push('Fix intent');
+      return { ...r, top, nq: all.length, opp: tags.join(' + ') };
+    });
+  }
+  // click "All queries": every query for that page straight from Search Console (up to 500), not just the loaded rows
+  function wirePd(M) {
+    const view = document.getElementById('view'); if (!view) return;
+    view.addEventListener('click', async e => {
+      const a = e.target.closest('[data-pg]'); if (!a) return; e.preventDefault();
+      const url = a.dataset.pg, box = document.getElementById('ss-pd'); if (!box) return;
+      const src = window.CW_SOURCE, name = pathOnly(url);
+      box.innerHTML = `<div class="panel" style="margin-top:14px"><div class="panel-b">Loading all queries for ${esc(name)}...</div></div>`;
+      let rows = null, live = false;
+      if (src && src.pageQueries && src.start && src.end) { try { rows = await src.pageQueries(url, src.start, src.end); live = true; } catch (err) { rows = null; } }
+      if (!rows) rows = M.qp.filter(r => r.p === url).map(r => ({ q: r.q, clicks: r.clicks, impr: r.impr, pos: r.pos }));
+      rows = rows.map(r => ({ ...r, ctr: r.impr ? r.clicks / r.impr * 100 : 0, brand: M.A.isBrand ? M.A.isBrand(r.q) : false })).sort((x, y) => y.impr - x.impr);
+      const nb = rows.filter(r => !r.brand), bq = rows.length - nb.length;
+      box.innerHTML = `<div class="panel" style="margin-top:14px"><div class="panel-h"><h2>${esc(name)}</h2></div><div class="panel-b"><p class="meta">${rows.length} queries${live ? ' from Search Console for the selected dates (up to 500 by impressions)' : ' from the loaded data'}; ${bq} branded. Non-branded first.</p>
+        <div class="tw"><table><thead><tr><th>Query</th><th class="r">Clicks</th><th class="r">Impressions</th><th class="r">CTR</th><th class="r">Position</th><th>Funnel</th></tr></thead><tbody>${nb.concat(rows.filter(r => r.brand)).slice(0, 500).map(r => `<tr><td style="white-space:normal;min-width:260px">${esc(r.q)}${r.brand ? ' <small>(branded)</small>' : ''}</td><td class="r">${fmtN(r.clicks)}</td><td class="r">${fmtN(r.impr)}</td><td class="r">${r.ctr.toFixed(1)}%</td><td class="r">${(+r.pos).toFixed(1)}</td><td>${stageOf(r.q)}</td></tr>`).join('')}</tbody></table></div></div></div>`;
+      box.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
   function drill(A, D, seg, sec, tab) {
     const M = model(A, D, seg, sec), O = opportunities(M);
     const nonBrand = M.QA.filter(r => !r.brand);
@@ -289,20 +322,15 @@
       const kpi = [['Clicks', fmtN(tot.clicks) + cm(tot.clicks, pt && pt.clicks, 'n')], ['Impressions', fmtN(tot.impr) + cm(tot.impr, pt && pt.impr, 'n')], ['CTR', tot.ctr.toFixed(1) + '%' + cm(tot.ctr, pt && pt.ctr, 'pct')], ['Avg position', tot.pos.toFixed(1) + cm(tot.pos, pt && pt.pos, 'pos')], ['Organic sessions (GA4)', M.sessions == null ? 'Connect GA4' : fmtN(M.sessions)], ['Ranking queries', fmtN(M.QA.length)], ['Landing pages', fmtN(M.pages.length)]];
       body = `<div class="ss-kpi">${kpi.map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>` + noQ +
         acc(true, 'target', 'green', 'Top search queries', 'By impressions, with the next action for each.', nonBrand.length + ' queries', tbl('ov', colsQC.concat([colOpp]), nonBrand.slice(0, 200), 'impr')) +
-        acc(false, 'target', 'indigo', 'Top landing pages', 'By clicks.', M.pages.length + ' pages', tbl('ovp', [colPage, colSec, C.clicks, colPrev, colChg, C.impr, C.ctr, C.pos], M.pages, 'clicks'));
+        acc(false, 'target', 'indigo', 'Top landing pages', 'By clicks.', M.pages.length + ' pages', tbl('ovp', pageCols, pageRows(M), 'clicks', 'Filter pages or main queries'));
       ids = ['ov', 'ovp'];
     } else if (tab === 'queries') {
       { const r = queriesTab(M, sec); body = r.body; ids = r.ids; }
     } else if (tab === 'questions') {
       { const r = questionsTab(M, sec); body = r.body; ids = r.ids; }
     } else if (tab === 'pages') {
-      const pq = new Map(); M.QA.forEach(q => q.pages.forEach(p => { const a = pq.get(p.p) || []; a.push({ q: q.q, impr: p.impr }); pq.set(p.p, a); }));
-      const rows = M.pages.map(r => {
-        const top = (pq.get(r.p) || []).sort((a, b) => b.impr - a.impr).slice(0, 3).map(x => x.q);
-        const tags = []; if (r.pos > 3 && r.pos <= 10) tags.push('Push to top 3'); if (r.pos > 10 && r.pos <= 20) tags.push('Move to page 1'); if (r.pos <= 10 && r.impr >= 100 && M.exp(r.pos) > 0 && r.ctr < M.exp(r.pos) * 0.7) tags.push('Rewrite title/meta'); if (r.impr >= 300 && r.clicks <= 2) tags.push('Fix intent');
-        return { ...r, top: top.join(' | '), opp: tags.join(' + ') };
-      });
-      body = tbl('pg', [colPage, colSec, C.clicks, colPrev, colChg, C.impr, C.ctr, C.pos, { k: 'top', l: 'Top queries', f: r => esc(r.top || '-'), csv: r => r.top }, colOpp], rows, 'clicks', 'Filter pages'); ids = ['pg'];
+      const rows = pageRows(M);
+      body = tbl('pg', pageCols, rows, 'clicks', 'Filter pages or main queries'); ids = ['pg'];
     } else {
       const sect = (id, t, d, rows, cols, sort) => acc(id === 'a', 'target', 'orange', t, d, rows.length + ' items', rows.length ? tbl('o' + id, cols, rows, sort) : empty('Nothing found in the loaded data.'));
       const dcol = [colsQ[0], colPage_(), colSec, C.clicks, C.impr, C.ctr, C.pos];
@@ -316,8 +344,8 @@
       ids = ['oa', 'ob', 'oc', 'od', 'oe', 'of', 'og', 'oh'];
     }
     const segName = seg === 'b2b' ? 'B2B SEO' : seg === 'b2e' ? 'B2E SEO' : 'Overall', label = segName + (sec ? ' › ' + sec : '');
-    const html = back + head(sec || segName, label + ': Search Console queries and pages, with the next action for each.') + tabs + body + '<div id="ss-qd"></div>';
-    return { html, mount: () => { draw(ids); wireQd(M); } };
+    const html = back + head(sec || segName, label + ': Search Console queries and pages, with the next action for each.') + tabs + body + '<div id="ss-qd"></div><div id="ss-pd"></div>';
+    return { html, mount: () => { draw(ids); wireQd(M); wirePd(M); } };
   }
 
   // click a query: its landing pages and content opportunity
