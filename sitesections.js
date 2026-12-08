@@ -43,7 +43,8 @@
   const sum = (rows, k) => rows.reduce((a, r) => a + (r[k] || 0), 0);
   const fin = (o) => { o.ctr = o.impr ? o.clicks / o.impr * 100 : 0; o.pos = o.impr ? o.pw / o.impr : 0; return o; };
   const fp = () => { const h = location.hash, i = h.indexOf('?'); return new URLSearchParams(i >= 0 ? h.slice(i + 1) : ''); };
-  const href = o => '#sitesec?' + new URLSearchParams(Object.entries(o).filter(([, v]) => v)).toString();
+  const curB = () => { const b = fp().get('b'); return ['nb', 'all', 'br'].includes(b) ? b : 'nb'; };
+  const href = o => '#sitesec?' + new URLSearchParams(Object.entries(Object.assign({ b: curB() }, o)).filter(([, v]) => v)).toString();
   const SEGS = [['all', 'Overall'], ['b2b', 'B2B SEO'], ['b2e', 'B2E SEO'], ['trends', 'Weekly / Monthly'], ['deep', 'Deep Dive']];
 
   function css() {
@@ -90,7 +91,7 @@
   // ── data model for the current analysis ──
   function model(A, D, seg, sec) {
     const D0 = A.data || D || {};
-    const pages = (A.P || []).map(r => ({ ...r, path: r.path || pathOnly(r.p), sec: sectionOf(r.path || pathOnly(r.p)) })).filter(r => inScope(r.path, seg, sec));
+    let pages = (A.P || []).map(r => ({ ...r, path: r.path || pathOnly(r.p), sec: sectionOf(r.path || pathOnly(r.p)) })).filter(r => inScope(r.path, seg, sec));
     const prevPg = new Map(((A.data || D || {}).prevP || []).map(r => [r.p, r]));
     pages.forEach(r => { const pv = prevPg.get(r.p); r.prevClicks = prevPg.size ? (pv ? pv.clicks : 0) : null; r.chg = prevPg.size ? r.clicks - (pv ? pv.clicks : 0) : null; });
     const live = ensureQP(D || D0), useLive = live && live.status === 'done';
@@ -100,7 +101,16 @@
     prevQM.forEach(o => { o.pos = o.impr ? o.pw / o.impr : 0; });
     const hasPrevQ = prevQM.size > 0 || ((D0.prevQ || []).length > 0 && !useLive);
     const prevQ = prevQM.size ? prevQM : new Map(((D0.prevQ) || []).map(r => [r.q, r]));
-    const prevPagesAll = (D0.prevP || []).map(r => ({ ...r, path: pathOnly(r.p) })).filter(r => inScope(r.path, seg, sec));
+    let prevPagesAll = (D0.prevP || []).map(r => ({ ...r, path: pathOnly(r.p) })).filter(r => inScope(r.path, seg, sec));
+    let hasPrevPg = (D0.prevP || []).length > 0;
+    const BV = curB();
+    if (useLive && BV !== 'all' && A.isBrand) {
+      const keep = r => (BV === 'nb') === !A.isBrand(r.q);
+      const agg = rows => { const mm = new Map(); rows.filter(keep).forEach(r => { const o = mm.get(r.p) || { p: r.p, clicks: 0, impr: 0, pw: 0 }; o.clicks += r.clicks; o.impr += r.impr; o.pw += r.pos * r.impr; mm.set(r.p, o); }); mm.forEach(o => { o.pos = o.impr ? o.pw / o.impr : 0; o.ctr = o.impr ? o.clicks / o.impr * 100 : 0; }); return mm; };
+      const cur = agg(live.qp), pv = agg(live.prev), base = new Map(pages.map(r => [r.p, r]));
+      pages = [...cur.values()].map(o => { const b = base.get(o.p) || {}, path = pathOnly(o.p); return { ...b, ...o, path, sec: sectionOf(path) }; }).filter(r => inScope(r.path, seg, sec)).sort((a, b) => b.clicks - a.clicks);
+      if (live.prev.length) { hasPrevPg = true; prevPagesAll = [...pv.values()].map(o => ({ ...o, path: pathOnly(o.p) })).filter(r => inScope(r.path, seg, sec)); pages.forEach(r => { const q = pv.get(r.p); r.prevClicks = q ? q.clicks : 0; r.chg = r.clicks - r.prevClicks; }); }
+    }
     const prevP = new Map((D0.prevP || []).map(r => [r.p, r]));
     const qmeta = new Map((A.Q || []).map(r => [r.q, r]));
     const m = new Map();
@@ -137,7 +147,7 @@
     });
     const ga = (window.UN_VIEW && window.UN_VIEW.gaPages && window.UN_VIEW.gaPages(D)) || null;
     const sessions = ga ? ga.filter(g => inScope(pathOnly(g.path || ''), seg, sec)).reduce((a, g) => a + (g.sessions || 0), 0) : null;
-    return { pages, qp, QA, exp, sessions, live: live ? { status: live.status, n: live.qp.length, pn: live.prev.length, err: live.err } : null, qpN: qp.length, prevQ, prevP, prevPages: prevPagesAll, hasPrevPages: (D0.prevP || []).length > 0, hasPrevQ, prevScoped: prevQM.size > 0, A, D0 };
+    return { pages, qp, QA, exp, sessions, live: live ? { status: live.status, n: live.qp.length, pn: live.prev.length, err: live.err } : null, qpN: qp.length, prevQ, prevP, prevPages: prevPagesAll, hasPrevPages: hasPrevPg, bv: BV, hasPrevQ, prevScoped: prevQM.size > 0, A, D0 };
   }
 
   const colSecQ = { k: 'sec', l: 'Section', f: r => esc(r.sec || '-'), csv: r => r.sec || '' };
@@ -417,15 +427,15 @@
 
   // ── weekly / monthly trends (live date x page pull, last ~17 weeks) ──
   const ST = new Map();
-  function ensureTrend(days, cap) {
+  function ensureTrend(days, cap, nb, brx) {
     const src = window.CW_SOURCE; if (!src || src.kind !== 'api' || !src.gsc) return null;
-    const end = src.end, key = 'tr|' + end + '|' + days; let st = ST.get(key); if (st) return st;
+    const end = src.end, key = 'tr|' + end + '|' + days + '|' + (nb ? 'nb' : 'all'); let st = ST.get(key); if (st) return st;
     st = { status: 'loading', rows: [], err: '' }; ST.set(key, st);
     const e = new Date(end + 'T00:00:00Z'), b = new Date(e.getTime() - (days - 1) * 864e5), iso = d => d.toISOString().slice(0, 10);
     const RX = '^https?://[^/]+/employers(/|\\?|$)';
     (async () => {
       for (let startRow = 0; startRow < cap; startRow += 25000) {
-        const d = await src.gsc.query({ startDate: iso(b), endDate: end, type: 'web', dimensions: ['date', 'page'], rowLimit: 25000, startRow, dimensionFilterGroups: [{ groupType: 'and', filters: [{ dimension: 'page', operator: 'includingRegex', expression: RX }] }] });
+        const d = await src.gsc.query({ startDate: iso(b), endDate: end, type: 'web', dimensions: ['date', 'page'], rowLimit: 25000, startRow, dimensionFilterGroups: [{ groupType: 'and', filters: [{ dimension: 'page', operator: 'includingRegex', expression: RX }].concat(nb ? [{ dimension: 'query', operator: 'excludingRegex', expression: brx }] : []) }] });
         const rs = d.rows || []; rs.forEach(r => st.rows.push({ d: r.keys[0], p: r.keys[1], clicks: r.clicks, impr: r.impressions, pos: r.position }));
         if (rs.length < 25000) break;
       }
@@ -433,11 +443,16 @@
     })().catch(x => { st.status = 'error'; st.err = String(x && x.message || x); rr(); });
     return st;
   }
-  function trends(P) {
+  function trends(P, A0) {
     const dseg = ['all', 'b2b', 'b2e'].includes(P.get('d')) ? P.get('d') : 'all', gran = P.get('g') === 'month' ? 'month' : 'week';
     const pill = (arr, cur, mk) => `<div class="ss-tabs" style="margin:6px 0">${arr.map(([k, l]) => `<a class="${cur === k ? 'on' : ''}" style="${cur === k ? 'font-weight:800' : 'font-weight:500'}" href="${mk(k)}">${l}</a>`).join('')}</div>`;
-    const sel = `<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center">${pill([['all', 'Overall'], ['b2b', 'B2B'], ['b2e', 'B2E']], dseg, k => href({ seg: 'trends', d: k, g: gran }))}${pill([['week', 'Weekly'], ['month', 'Monthly']], gran, k => href({ seg: 'trends', d: dseg, g: k }))}</div>`;
-    const T = gran === 'month' ? ensureTrend(490, 500000) : ensureTrend(119, 200000);
+    const sel = `<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center">${pill([['all', 'Overall'], ['b2b', 'B2B'], ['b2e', 'B2E']], dseg, k => href({ seg: 'trends', d: k, g: gran, b: P.get('b') }))}${pill([['week', 'Weekly'], ['month', 'Monthly']], gran, k => href({ seg: 'trends', d: dseg, g: k, b: P.get('b') }))}}</div>`;
+    const bv = ['nb', 'all', 'br'].includes(P.get('b')) ? P.get('b') : 'nb';
+    const brx = ((window.CW_LAST_A && window.CW_LAST_A.brandRx) || (A0 && A0.brandRx) || /unstop/i).source;
+    const gT = nb => gran === 'month' ? ensureTrend(490, 500000, nb, brx) : ensureTrend(119, 200000, nb, brx);
+    if (!window.CW_SOURCE || window.CW_SOURCE.kind !== 'api') return { html: sel + empty('Weekly/monthly trends need live Search Console data. Connect Search Console (live).') };
+    const Tn = bv !== 'all' ? gT(true) : null, Ta = bv !== 'nb' ? gT(false) : null;
+    const T = { status: [Tn, Ta].filter(Boolean).some(x => x.status === 'error') ? 'error' : [Tn, Ta].filter(Boolean).every(x => x.status === 'done') ? 'done' : 'loading', err: [Tn, Ta].filter(Boolean).map(x => x.err).join(' '), rows: [] };
     if (!T) return { html: sel + empty('Weekly/monthly trends need live Search Console data. Connect Search Console (live).') };
     if (T.status === 'loading') return { html: sel + empty('Loading daily /employers/ data from Search Console (monthly view goes back ~16 months, can take a minute)...') };
     if (T.status === 'error') return { html: sel + empty('Could not load trend data: ' + T.err) };
@@ -445,7 +460,8 @@
     const bucket = d => { const t = new Date(d + 'T00:00:00Z'); if (gran === 'month') return d.slice(0, 7); const n = Math.floor((endD - t) / 864e5 / 7); return 'W' + String(99 - n).padStart(2, '0'); };
     const lab = (k, last) => gran === 'month' ? k : (new Date(endD - (99 - +k.slice(1)) * 7 * 864e5 - 6 * 864e5)).toISOString().slice(5, 10) + '→' + (new Date(endD - (99 - +k.slice(1)) * 7 * 864e5)).toISOString().slice(5, 10);
     const by = new Map(); // sec -> bucket -> agg
-    T.rows.forEach(r => { const path = pathOnly(r.p), sg = segOf(path); if (!sg || (dseg !== 'all' && dseg !== sg)) return; const sc = sectionOf(path), b = bucket(r.d); [sc, '__ALL'].forEach(k => { const m = by.get(k) || new Map(); by.set(k, m); const o = m.get(b) || { clicks: 0, impr: 0, pw: 0 }; o.clicks += r.clicks; o.impr += r.impr; o.pw += r.pos * r.impr; m.set(b, o); }); });
+    const srcs = bv === 'nb' ? [[Tn, 1]] : bv === 'all' ? [[Ta, 1]] : [[Ta, 1], [Tn, -1]];
+    srcs.forEach(([TT, sgn]) => TT.rows.forEach(r => { const path = pathOnly(r.p), sg = segOf(path); if (!sg || (dseg !== 'all' && dseg !== sg)) return; const sc = sectionOf(path), b = bucket(r.d); [sc, '__ALL'].forEach(k => { const m = by.get(k) || new Map(); by.set(k, m); const o = m.get(b) || { clicks: 0, impr: 0, pw: 0 }; o.clicks += sgn * r.clicks; o.impr += sgn * r.impr; o.pw += sgn * r.pos * r.impr; m.set(b, o); }); }));
     const all = by.get('__ALL'); if (!all) return { html: sel + empty('No /employers/ data found.') };
     let keys = [...all.keys()].sort(); if (gran === 'week') keys = keys.filter(k => +k.slice(1) >= 99 - 16); 
     const partialFirst = gran === 'month', partialLast = gran === 'month' && keys.length;
@@ -464,18 +480,19 @@
     return { html: sel + note + `<div class="ss-kpi">${kp.map(([l, v]) => `<div><span>Latest ${gran === 'month' ? 'month' : 'week'}: ${l}</span><b>${v}</b></div>`).join('')}</div><h3 style="margin:14px 0 4px">Clicks</h3>${chart(all, 'clicks', '#34a853')}<h3 style="margin:14px 0 4px">Impressions</h3>${chart(all, 'impr', '#4285f4')}<h3 style="margin:14px 0 4px">CTR %</h3>${chart(all, 'ctr', '#f29900')}` + tb('clicks', 'Clicks') + tb('impr', 'Impressions') };
   }
 
+  const bsw = () => `<div class="ss-tabs" style="margin:0 0 8px"><span style="align-self:center;font-size:13px;opacity:.7;margin-right:4px">Traffic:</span>${[['nb', 'Non-branded'], ['all', 'Overall'], ['br', 'Branded']].map(([k, l]) => `<a class="${curB() === k ? 'on' : ''}" style="${curB() === k ? 'font-weight:800' : 'font-weight:500'}" href="${href(Object.assign({}, Object.fromEntries(fp()), { b: k }))}">${l}</a>`).join('')}</div>`;
   V.sitesec = (A, D) => {
     css();
     Object.keys(TABLES).filter(k => k.startsWith('t-ss')).forEach(k => delete TABLES[k]);
     const L0 = ensureQP(D || (A && A.data) || {});
     const P = fp(), seg = ['all', 'b2b', 'b2e', 'deep', 'trends'].includes(P.get('seg')) ? P.get('seg') : 'all', sec = P.get('s') || '', tab = P.get('t') || 'overview';
     const tabs = `<div class="ss-tabs">${SEGS.map(([k, l]) => `<a class="${seg === k ? 'on' : ''}" href="${href({ seg: k })}">${l}</a>`).join('')}</div>`;
-    const intro = head('Site Sections', 'The /employers/ inventory by product section: Overall = B2B + B2E, with no URL counted twice. Dates follow the picker at the top.');
+    const intro = bsw() + head('Site Sections', 'The /employers/ inventory by product section: Overall = B2B + B2E, with no URL counted twice. Dates follow the picker at the top.');
     if (seg !== 'trends' && L0 && L0.status === 'loading') return { html: intro + tabs + empty('Loading employer queries and the previous period from Search Console (up to 100k rows, can take a minute)...'), mount() { } };
     const warn = L0 && L0.status === 'error' ? empty('Could not load employer queries from Search Console (' + L0.err + '). Showing only what the main report already loaded.') : '';
-    if (seg === 'trends') { const r = trends(P); return { html: intro + tabs + warn + r.html, mount() { } }; }
+    if (seg === 'trends') { const r = trends(P, A); return { html: intro + tabs + warn + r.html, mount() { } }; }
     if (seg === 'deep') { const dseg = ['all', 'b2b', 'b2e'].includes(P.get('d')) ? P.get('d') : 'all'; const r = deep(A, D, dseg, sec); return { html: intro + tabs + warn + r.html, mount: r.mount }; }
-    if (sec || ['queries', 'questions'].includes(tab)) { const r = drill(A, D, seg, sec, tab); return { html: warn + r.html, mount: r.mount }; }
+    if (sec || ['queries', 'questions'].includes(tab)) { const r = drill(A, D, seg, sec, tab); return { html: bsw() + warn + r.html, mount: r.mount }; }
     const M = model(A, D, seg, '');
     const tot = fin({ clicks: sum(M.pages, 'clicks'), impr: sum(M.pages, 'impr'), pw: M.pages.reduce((a, r) => a + r.pos * r.impr, 0) });
     const pt = M.hasPrevPages ? fin({ clicks: sum(M.prevPages, 'clicks'), impr: sum(M.prevPages, 'impr'), pw: M.prevPages.reduce((a, r) => a + r.pos * r.impr, 0) }) : null;
