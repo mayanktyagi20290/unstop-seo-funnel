@@ -1142,7 +1142,9 @@ ${rest.length ? `<h4 class="bf-t">Recommended focus</h4><div class="bf-list">${r
     const trend = `<div class="gos-trend"><div class="gos-tabs">${tabsT.map((t, i) => `<button type="button" class="${i ? '' : 'on'}" data-gt="${i}">${t[0]}</button>`).join('')}<small>last 8 weeks</small></div>${tabsT.map((t, i) => `<div class="gos-pane" data-gp="${i}"${i ? ' hidden' : ''}>${t[1]}</div>`).join('')}</div>`;
     if (!window.__gosT) { window.__gosT = 1; document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-gt]'); if (!b) return; const w = b.closest('.gos-trend'); w.querySelectorAll('[data-gt]').forEach(x => x.classList.toggle('on', x === b)); w.querySelectorAll('[data-gp]').forEach(x => { x.hidden = x.dataset.gp !== b.dataset.gt; }); }); }
     if (!document.getElementById('gos-css')) { const st = document.createElement('style'); st.id = 'gos-css'; st.textContent = '.gos-row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:12px;margin-bottom:14px}.gos-trend,.gos-feed{background:#fff;border:1px solid #E7E8EE;border-radius:10px;padding:14px 16px;min-width:0}.gos-tabs{display:flex;gap:4px;align-items:center;margin-bottom:12px;flex-wrap:wrap}.gos-tabs button{border:0;background:none;font:600 12.5px Inter,system-ui,sans-serif;color:#6B7080;padding:6px 10px;border-radius:7px;cursor:pointer;transition:background .12s,color .12s}.gos-tabs button:hover{background:#F3F4F8}.gos-tabs button.on{background:#12141C;color:#fff}.gos-tabs small{margin-left:auto;color:#8A8FA3}.gos-feed h3{margin:0 0 6px;font-size:13px}.gos-i{display:block;padding:9px 0 9px 12px;border-top:1px solid #F0F1F5;border-left:3px solid var(--c);margin-left:0;text-decoration:none;color:inherit;position:relative;transition:background .12s}.gos-i:first-of-type{border-top:0}.gos-i:hover{background:#FAFAFC}.gos-i small{display:block;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:#8A8FA3;font-weight:600}.gos-i b{display:block;font-size:13.5px;font-weight:600;color:#171A24;margin-top:2px}.gos-i span{display:block;font-size:12px;color:#6B7080;margin-top:1px}.gos-i i{position:absolute;right:4px;top:10px;font-style:normal;font-size:11.5px;color:#7057D9;opacity:0;transition:opacity .12s}.gos-i:hover i{opacity:1}@media(max-width:1100px){.gos-row{grid-template-columns:1fr}}'; document.head.appendChild(st); }
-    const ccTop = gerr + `<section class="bf" id="bf-root">${window.__bfBuild()}</section>` + stripFn() + `<div class="gos-row">${trend}${feed}</div>` + '<div class="cc-h">Business performance</div>' + bizRow + '<div class="cc-h">Priority intelligence</div>' + prio + acts + '<div class="cc-h">Detail</div>';
+    const onlyBrief = new URLSearchParams((location.hash.split('?')[1] || '')).get('t') === 'brief';
+    if (onlyBrief) return { html: gerr + `<section class="bf" id="bf-root">${window.__bfBuild()}</section>`, ids: [] };
+    const ccTop = gerr + stripFn() + `<div class="gos-row">${trend}${feed}</div>` + '<div class="cc-h">Business performance</div>' + bizRow + '<div class="cc-h">Priority intelligence</div>' + prio + acts + '<div class="cc-h">Detail</div>';
     const html = ccTop +
       acc(false, 'target', 'indigo', 'Executive summary', 'Generated from the loaded data; each answer links to its evidence.', '5 answers', summary) +
       acc(false, 'target', 'green', 'B2B vs B2E', 'Same definitions for both segments.', '2 segments', cmpT) +
@@ -1295,7 +1297,8 @@ ${rest.length ? `<h4 class="bf-t">Recommended focus</h4><div class="bf-list">${r
     const isLead = seg === 'leads' || seg === 'leadsb2b', isConv = (t === 'demo' && seg === sc) || seg === 'jobfunnel';
     const G = [
       ['overview', 'Overview', [
-        lit('dash', 'Daily Growth Brief', { seg: sc, t: '' }, plain && (t === '' || t === 'overview') || hasS),
+        lit('dash', 'Dashboard', { seg: sc, t: '' }, plain && (t === '' || t === 'overview') || hasS),
+        lit('target', 'Daily Growth Brief', { seg: sc, t: 'brief' }, plain && t === 'brief'),
         lit('bell', 'Notifications', soon('Notifications'), sn('Notifications'))]],
       ['discover', 'Search', [
         lit('search', 'Search Performance', { seg: sc, t: 'queries' }, plain && t === 'queries'),
@@ -1357,6 +1360,7 @@ ${rest.length ? `<h4 class="bf-t">Recommended focus</h4><div class="bf-list">${r
     const kpi = [['Clicks', fmtN(tot.clicks) + cm(tot.clicks, pt && pt.clicks, 'n')], ['Impressions', fmtN(tot.impr) + cm(tot.impr, pt && pt.impr, 'n')], ['CTR', tot.ctr.toFixed(1) + '%' + cm(tot.ctr, pt && pt.ctr, 'pct')], ['Avg position', tot.pos.toFixed(1) + cm(tot.pos, pt && pt.pos, 'pos')], ['Pages', fmtN(M.pages.length)]];
     const sub = seg === 'deep' ? '' : `<div class="ss-tabs">${[['', 'Sections'], ['priority', 'What to do first'], ['queries', 'Search Queries'], ['questions', 'Questions & FAQs'], ['rankings', 'Keyword rankings']].map(([t, l]) => `<a class="${t === '' ? 'on' : ''}" href="${href({ seg, t })}">${l}</a>`).join('')}</div>`;
     const cc = commandCenter(A, D, seg, M);
+    if (tab === 'brief') return { html: intro + warn + cc.html, mount() { } };
     return { html: intro + tabs + warn + cc.html + (M.pages.length ? '' : empty('No /employers/ pages found in the loaded Search Console data for this range.')) + '<h3 style="margin:18px 0 6px">Sections</h3>' + gridHtml(M, seg), mount() { draw(cc.ids); } };
   };
   // one sign-in: after each Site Sections screen renders, let the main app auto-load GA4 for the same dates
