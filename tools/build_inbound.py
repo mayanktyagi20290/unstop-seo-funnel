@@ -28,10 +28,16 @@ def ct(df, col, top=None):
     c = c.loc[c.sum(axis=1).sort_values(ascending=False).index]
     return {k: [int(x) for x in r] for k, r in c.iterrows()}
 def per(df, col): return [int(df[df.M == m][col].sum()) for m in months]
+ai_rx = r'chatgpt|openai|perplexity|gemini|copilot|claude|deepseek'
+ai = d[d['Traffic source'].fillna('').str.contains(ai_rx, case=False, regex=True)]
+tr = d[d['Traffic source type'].notna()]
 out = {'updated': dt.date.today().isoformat(), 'from': d['Created Time (IST)'].min()[:10], 'through': d['Created Time (IST)'].max()[:10], 'months': months, 'n': len(d),
        'source': 'HubSpot inbound leads export (sales and service forms), Jan 2026 onwards; quality = Zoho lead status',
        'channel': ct(d, 'Channel'), 'quality': {'all': ct(d, 'Q'), 'organic': ct(o, 'Q'), 'byChannel': {c: ct(d[d.Channel == c], 'Q') for c in d.Channel.value_counts().index}},
        'pageType': ct(o, 'Page type'), 'pages': ct(o, 'Page', 15), 'employerPages': ct(o[o['Page type'] == 'Employer pages'], 'Page', 15), 'needs': ct(o, 'Need'),
-       'pageQual': {k: {'n': int(len(g)), 'good': int((g.Q == 'Qualified / Nurtured').sum())} for k, g in o.groupby('Page type')}, 'lifecycle': ct(o[o['Lifecycle Stage'].isin(['Sales Qualified Lead', 'Opportunity', 'Customer'])], 'Lifecycle Stage'), 'deals': {'organicWon': per(o, 'A_won'), 'organicOpen': per(o, 'A_open'), 'organicLost': per(o, 'A_lost'), 'allWon': per(d, 'A_won'), 'allOpen': per(d, 'A_open'), 'organicMeetingsBooked': per(o, 'Meetings'), 'leadsWithDeal': per(d, 'Deal'), 'organicWithDeal': per(o, 'Deal'), 'meetingsHeld': per(d, 'Met'), 'organicMeetingsHeld': per(o, 'Met')}}
+       'ai': {'source': ai['Traffic source'].value_counts().to_dict(), 'leads': per(ai.assign(one=1), 'one'), 'qualified': per(ai.assign(g=(ai.Q == 'Qualified / Nurtured').astype(int)), 'g'), 'deals': per(ai, 'Deal'), 'meetings': per(ai, 'Met'),
+      'channel': ai.Channel.value_counts().to_dict(), 'status': ai['Lead Status (Zoho)'].fillna('Blank').value_counts().to_dict(),
+      'pages': ai['Landing URL'].fillna('').str.replace('https://unstop.com', '', regex=False).str.split('?').str[0].str.rstrip('/').replace('', '/').value_counts().to_dict(),
+      'trackedLeads': int(len(tr)), 'trackedSince': tr['Created Time (IST)'].min()[:10], 'leadsSince': int((d['Created Time (IST)'] >= tr['Created Time (IST)'].min()).sum())}, 'pageQual': {k: {'n': int(len(g)), 'good': int((g.Q == 'Qualified / Nurtured').sum())} for k, g in o.groupby('Page type')}, 'lifecycle': ct(o[o['Lifecycle Stage'].isin(['Sales Qualified Lead', 'Opportunity', 'Customer'])], 'Lifecycle Stage'), 'deals': {'organicWon': per(o, 'A_won'), 'organicOpen': per(o, 'A_open'), 'organicLost': per(o, 'A_lost'), 'allWon': per(d, 'A_won'), 'allOpen': per(d, 'A_open'), 'organicMeetingsBooked': per(o, 'Meetings'), 'leadsWithDeal': per(d, 'Deal'), 'organicWithDeal': per(o, 'Deal'), 'meetingsHeld': per(d, 'Met'), 'organicMeetingsHeld': per(o, 'Met')}}
 json.dump(out, open(sys.argv[2], 'w'), separators=(',', ':'))
 print(len(months), out['through'], sum(out['deals']['leadsWithDeal']))
