@@ -172,7 +172,7 @@
     if (base === 'sitesec') {
       if (SEGT[seg]) return { g: SEGT[seg][0], title: SEGT[seg][1], sub: scTxt };
       if (seg === 'settings') return { g: 'Settings', title: t === 'config' ? 'Configuration' : 'Integrations', sub: 'Data sources and classification' };
-      if (seg === 'soon') { const g = /Notif/.test(m) ? 'Overview' : 'Growth'; return { g, title: m || 'Module', sub: 'Planned module' }; }
+      if (seg === 'soon') { const g = /Notif/.test(m) ? 'Overview' : /Inbound|Competitors/.test(m) ? (/Inbound/.test(m) ? 'Conversion' : 'Search') : 'Growth'; return { g, title: m || 'Module', sub: /Notif|Inbound|Impact|Change|Competitors/.test(m) ? '' : 'Planned module' }; }
       if (P.get('s')) return { g: 'Overview', mid: ['Daily Growth Brief', '#sitesec?' + 'seg=' + seg + '&sc=' + sc], title: decodeURIComponent(P.get('s')), sub: scTxt + ' · section' };
       if (t === 'page' && P.get('u')) return { g: 'Intelligence', mid: ['Page Intelligence', '#sitesec?seg=' + seg + '&sc=' + sc + '&t=pages'], title: decodeURIComponent(P.get('u')), sub: scTxt + ' · page profile' };
       const x = T[t] || T['']; return { g: x[0], title: x[1], sub: scTxt };
