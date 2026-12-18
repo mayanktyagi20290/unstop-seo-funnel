@@ -3,6 +3,7 @@
 Usage: build_inbound.py <export.csv> <out.json>"""
 import sys, json, pandas as pd, datetime as dt
 d = pd.read_csv(sys.argv[1], low_memory=False)
+d = d[~d['Email'].fillna('').str.lower().str.endswith('@unstop.com')].copy()
 d['M'] = d['Created Time (IST)'].str[:7]
 months = sorted(d.M.unique())
 st = d['Lead Status (Zoho)'].fillna('Blank')
